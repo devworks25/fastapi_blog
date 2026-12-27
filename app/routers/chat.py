@@ -82,4 +82,5 @@ async def chat(
         session_id=session_id,
         question=request.question,
         answer=format_chat_answer(result["answer"]),
+        sources=result["sources"],
     )

@@ -4,12 +4,11 @@ from langchain_chroma import Chroma
 from langchain_core.embeddings import Embeddings
 from langchain_core.vectorstores import VectorStore
 
-from .rag_ingestion import DATA_DIR
+from .rag_ingestion import COLLECTION_NAME, DATA_DIR
 from .vector_database import VectorDatabase
 
 
 CHROMA_DIR = DATA_DIR / "chroma_db"
-COLLECTION_NAME = "faq_documents"
 
 
 class ChromaDatabase(VectorDatabase):

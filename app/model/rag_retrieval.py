@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -12,12 +13,19 @@ from langchain_openai import OpenAIEmbeddings
 from .rag_ingestion import (
     CHUNK_OVERLAP,
     CHUNK_SIZE,
-    NoRagDataError,
+    COLLECTION_NAME,
     get_document_fingerprint,
     load_and_chunk_documents,
 )
 from .chroma import ChromaDatabase
 from .vector_database import VectorDatabase
+
+
+logger = logging.getLogger("uvicorn.error.rag")
+RAG_DEBUG = os.getenv("RAG_DEBUG", "false").lower() in {"1", "true", "yes"}
+MAX_DISTANCE = float(os.getenv("RAG_MAX_DISTANCE", "1.5"))
+if not 0 <= MAX_DISTANCE <= 4:
+    raise ValueError("RAG_MAX_DISTANCE must be between 0 and 4 for normalized embeddings")
 
 
 def get_database() -> VectorDatabase:
@@ -60,37 +68,48 @@ def get_vector_store() -> VectorStore:
         ).hexdigest()
         for index, chunk in enumerate(chunks)
     ]
-    database.delete_documents(vector_store, existing_ids)
+    # Chroma upserts by ID. Preserve the previous index if embedding fails.
     database.add_documents(vector_store, chunks, chunk_ids)
+    database.delete_documents(vector_store, sorted(set(existing_ids) - set(chunk_ids)))
     manifest_path.write_text(json.dumps({**index_manifest, "chunk_ids": chunk_ids}, indent=2))
     return vector_store
 
 
-def get_retriever():
-    return get_vector_store().as_retriever(search_kwargs={"k": 4})
-
-
 def retrieve_documents(query: str) -> list[Document]:
-    documents = get_retriever().invoke(query)
-    if not documents:
-        raise NoRagDataError("No RAG data is available to answer this question.")
+    # Chroma's default metric is squared L2 distance. Smaller is closer.
+    matches = get_vector_store().similarity_search_with_score(query, k=4)
+    documents = []
+    for document, distance in matches:
+        accepted = distance <= MAX_DISTANCE
+        if RAG_DEBUG:
+            logger.info(
+                "collection=%s source=%r chunk=%s distance=%.4f accepted=%s",
+                COLLECTION_NAME, Path(document.metadata.get("source", "unknown")).name,
+                document.id, distance, accepted,
+            )
+        if accepted:
+            documents.append(document)
     return documents
 
 
-def format_documents(documents: list[Document]) -> str:
-    excerpts = []
-    for document in documents:
-        source = Path(document.metadata.get("source", "unknown")).name
-        page = document.metadata.get("page")
-        page_label = f", page {page + 1}" if isinstance(page, int) else ""
-        excerpts.append(f"Source: {source}{page_label}\n{document.page_content}")
-    return "\n\n".join(excerpts)
+def source_info(document: Document) -> dict:
+    page = document.metadata.get("page")
+    return {
+        "filename": Path(document.metadata.get("source", "unknown")).name,
+        "page": page + 1 if isinstance(page, int) else None,
+    }
 
 
-@tool
-def search_faq(query: str) -> str:
-    """Search the FAQ and policy documents for company-specific information."""
-    return format_documents(retrieve_documents(query))
+@tool(response_format="content_and_artifact")
+def search_faq(query: str) -> tuple[str, list[dict]]:
+    """Find company policy evidence. An empty list means no matching evidence."""
+    documents = retrieve_documents(query)
+    sources = [source_info(doc) for doc in documents]
+    excerpts = [
+        {**source, "text": doc.page_content}
+        for source, doc in zip(sources, documents)
+    ]
+    return json.dumps(excerpts, ensure_ascii=False), sources
 
 
 def main() -> None:
@@ -98,7 +117,7 @@ def main() -> None:
     get_vector_store()
     manifest = json.loads(database.get_manifest_path().read_text())
     chunk_count = len(manifest.get("chunk_ids", []))
-    print(f"RAG ingestion complete: {chunk_count} chunks stored in {database.name}.")
+    print(f"RAG ingestion complete: {chunk_count} chunks stored in {database.name} ({COLLECTION_NAME}).")
 
 
 if __name__ == "__main__":

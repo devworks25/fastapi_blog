@@ -222,3 +222,5 @@ __marimo__/
  data-sync/
 app/data/chroma_db/
 app/data/.rag_manifests/
+app/data/collections/*/chroma_db/
+app/data/collections/*/.rag_manifests/
