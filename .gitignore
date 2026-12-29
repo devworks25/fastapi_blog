@@ -229,3 +229,8 @@ app/data/collections/*/.rag_manifests/
 /media/
 
 .DS_Store
+
+# Postman files stay on this computer
+doc/postman/
+*.postman_collection.json
+*.postman_environment.json
