@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block bodyClass %}admin{% endblock %}
+{% block header %}
+<header class="site-header">
+  <a class="site-name" href="/admin">{{ settings.blog_name }} <span>Admin</span></a>
+  <nav aria-label="Admin">
+    <a href="/admin"{% if section == "posts" %} aria-current="page"{% endif %}>Posts</a>
+    <a href="/admin/comments"{% if section == "comments" %} aria-current="page"{% endif %}>Comments</a>
+    <a href="/">View blog</a>
+    <form action="/admin/logout" method="post">
+      <input type="hidden" name="formToken" value="{{ person.session.csrfToken }}">
+      <button class="link-button" title="Signed in as {{ person.account.email }}">Sign out</button>
+    </form>
+    <button class="theme-button" type="button" data-theme-button aria-label="Switch between light and dark" hidden></button>
+  </nav>
+</header>
+{% endblock %}
+{% block footer %}{% endblock %}

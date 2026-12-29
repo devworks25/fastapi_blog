@@ -1,0 +1,12 @@
+flowchart TD
+    open(["Reader opens a published post"]) --> signedIn{"Signed in as a blog user?"}
+    signedIn -->|"No"| login["Sign in with the Blog Users login"]
+    login --> form
+    signedIn -->|"Yes"| form["Write a comment"]
+    form --> check{"1 to 2,000 characters and a valid form token?"}
+    check -->|"No"| error["Show the error"]
+    error --> form
+    check -->|"Yes"| visible["Comment is visible"]
+    visible -->|"Its author deletes it"| deleted(["Deleted permanently"])
+    visible -->|"An admin hides it"| hidden["Hidden from readers"]
+    hidden -->|"An admin shows it again"| visible

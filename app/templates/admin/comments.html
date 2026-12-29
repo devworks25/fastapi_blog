@@ -1,0 +1,28 @@
+{% extends "admin/base.html" %}
+{% from "parts.html" import pagination %}
+{% set section = "comments" %}
+{% block title %}Comments | {{ settings.blog_name }} admin{% endblock %}
+{% block main %}
+<div class="admin-page">
+  <div class="admin-heading"><h1>Comments</h1></div>
+  {% for comment in comments.items %}
+  <article class="comment{% if comment.is_hidden %} is-hidden{% endif %}" id="comment-{{ comment.id }}">
+    <p class="comment-meta">
+      <strong>{{ comment.account.display_name }}</strong> <span>{{ comment.account.email }}</span>
+      <time datetime="{{ comment.created_at.isoformat() }}">{{ comment.created_at | formatDate }}</time>
+      <span>on <a href="/admin/posts/{{ comment.post_id }}/edit">{{ comment.post.title }}</a></span>
+      {% if comment.is_hidden %}<span class="status">Hidden</span>{% endif %}
+    </p>
+    <p class="comment-body">{{ comment.body }}</p>
+    <form action="/admin/comments/{{ comment.id }}/{{ 'show' if comment.is_hidden else 'hide' }}" method="post">
+      <input type="hidden" name="formToken" value="{{ person.session.csrfToken }}">
+      <input type="hidden" name="page" value="{{ comments.page }}">
+      <button class="secondary">{{ "Show again" if comment.is_hidden else "Hide from readers" }}</button>
+    </form>
+  </article>
+  {% else %}
+  <p class="empty">There are no comments yet.</p>
+  {% endfor %}
+  {{ pagination(comments, "/admin/comments", {}) }}
+</div>
+{% endblock %}

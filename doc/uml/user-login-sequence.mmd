@@ -1,0 +1,30 @@
+sequenceDiagram
+    autonumber
+    actor person as Blog user
+    participant browser as Browser
+    participant app as FastAPI app
+    participant redis as Redis
+    participant okta as Okta Blog Users server
+    participant database as PostgreSQL
+    person->>browser: Open /login
+    browser->>app: GET /login
+    app->>redis: Save state, nonce and PKCE verifier for 10 minutes
+    app-->>browser: Redirect to Okta and set the one-time state cookie
+    browser->>okta: Authorization request with the Blog Web client
+    okta->>person: Sign-in page, unless already signed in
+    person->>okta: Sign in
+    okta-->>browser: Redirect to /auth/user/callback with a code
+    browser->>app: GET /auth/user/callback with code and state
+    app->>redis: Read and delete the saved login attempt
+    alt State is unknown, reused or from another browser
+        app-->>browser: 400, start the sign-in again
+    else State matches
+        app->>okta: Exchange the code with client secret and PKCE verifier
+        okta-->>app: Access token and ID token
+        app->>okta: Fetch public signing keys when not cached
+        app->>app: Check signature, issuer, audience, client, expiry and nonce
+        app->>okta: Fetch name and email
+            app->>database: Create or update the user account
+        app->>redis: Save the user session
+        app-->>browser: Set the user session cookie and return to the page
+    end

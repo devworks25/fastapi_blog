@@ -1,0 +1,42 @@
+flowchart LR
+    reader(["Reader"])
+    admin(["Administrator"])
+    client(["API client"])
+    subgraph host["Docker Compose"]
+        subgraph app["FastAPI container"]
+            pages["Blog pages<br/>/"]
+            adminPages["Admin pages<br/>/admin"]
+            userApi["Public and user API<br/>/api/v1"]
+            adminApi["Admin API<br/>/api/v1/admin"]
+            userCheck{{"User token check"}}
+            adminCheck{{"Admin token and<br/>group check"}}
+            rules["Blog rules and<br/>data access"]
+        end
+        postgres[("PostgreSQL<br/>posts, accounts, comments")]
+        redis[("Redis<br/>login sessions")]
+        media[("Media volume<br/>cover images")]
+        pgadmin["pgAdmin"]
+    end
+    subgraph okta["Okta organization"]
+        userOkta["Blog Users server<br/>and Blog Web client"]
+        adminOkta["Blog Admins server<br/>and Blog Admin client"]
+    end
+    reader --> pages
+    admin --> adminPages
+    client --> userApi
+    client --> adminApi
+    pages -->|"signed-in actions"| userCheck
+    userApi -->|"signed-in actions"| userCheck
+    adminPages --> adminCheck
+    adminApi --> adminCheck
+    pages -->|"public reading"| rules
+    userApi -->|"public reading"| rules
+    userCheck --> rules
+    adminCheck --> rules
+    userCheck -.->|"signing keys"| userOkta
+    adminCheck -.->|"signing keys"| adminOkta
+    userCheck --> redis
+    adminCheck --> redis
+    rules --> postgres
+    rules --> media
+    pgadmin --> postgres

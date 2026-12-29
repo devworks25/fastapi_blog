@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }} | {{ settings.blog_name }}{% endblock %}
+{% block main %}
+<div class="simple-page">
+  <h1>{{ heading }}</h1>
+  <p>{{ message }}</p>
+  <p>{% if retryPath %}<a class="button" href="{{ retryPath }}">Sign in again</a> {% endif %}<a href="/">Go to the home page</a></p>
+</div>
+{% endblock %}

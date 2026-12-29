@@ -1,35 +1,15 @@
-# API and database
-fastapi[all]
-uvicorn[standard]
-pydantic
-argon2-cffi
-python-dotenv
-sqlalchemy
-psycopg2
-redis
-
-# Chat and retrieval
-openai
-httpx
-langchain
-langchain-core
-langchain-community
-langchain-openai
-langchain-text-splitters
-langchain-tavily
-langchain-experimental
-langchain-chroma
-langchain-pinecone
-chromadb
-langgraph
-langsmith
-tiktoken
-numpy
-tenacity
-
-# Document loaders
-pypdf
-docx2txt
-openpyxl
-xlrd
-python-pptx
+# The blog itself. The optional chat assistant adds requirements-chat.txt.
+fastapi==0.170.1
+uvicorn[standard]==0.58.0
+pydantic-settings==2.16.4
+sqlalchemy==2.1.10
+alembic==1.20.1
+psycopg[binary]==3.3.11
+redis==8.2.1
+httpx==0.29.0
+pyjwt[crypto]==2.15.1
+jinja2==3.1.6
+python-multipart==0.0.37
+markdown-it-py==4.4.0
+nh3==0.3.8
+pillow==13.0.0

@@ -1,0 +1,81 @@
+{% extends "admin/base.html" %}
+{% set section = "posts" %}
+{% set isPublished = post and post.status == "published" %}
+{% block title %}{{ "Edit post" if post else "New post" }} | {{ settings.blog_name }} admin{% endblock %}
+{% block head %}<script defer src="{{ staticUrl('js/editor.js') }}"></script>{% endblock %}
+{% block main %}
+<div class="admin-page">
+  <div class="admin-heading">
+    <h1>{{ "Edit post" if post else "New post" }}</h1>
+    {% if isPublished %}<a href="/posts/{{ post.slug }}">View on the blog</a>{% elif post %}<span class="status draft">Draft</span>{% endif %}
+  </div>
+  {% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+  {% if problem %}<p class="problem" role="alert">{{ problem }}</p>{% endif %}
+  <p class="notice" id="restore" hidden>
+    Text from an earlier, unsaved edit is still in this browser.
+    <button type="button" class="link-button" data-restore>Restore it</button>
+    <button type="button" class="link-button" data-discard>Discard it</button>
+  </p>
+
+  <form class="editor" id="editor" method="post" enctype="multipart/form-data"
+        action="/admin/posts{{ '/%d' % post.id if post }}" data-post="{{ post.id if post else 'new' }}"{% if notice %} data-saved{% endif %}>
+    <input type="hidden" name="formToken" value="{{ person.session.csrfToken }}">
+    <div class="editor-main">
+      <label for="title">Title</label>
+      <input id="title" name="title" class="title-input" maxlength="300" required value="{{ values.title }}">
+      <div class="editor-tabs">
+        <label for="content">Content, in Markdown</label>
+        <button type="button" class="link-button" id="preview-button" aria-pressed="false" hidden>Preview</button>
+      </div>
+      <textarea id="content" name="content" rows="24" maxlength="200000" required>{{ "\n" if values.content.startswith("\n") }}{{ values.content }}</textarea>
+      <div id="preview" class="prose preview" hidden></div>
+    </div>
+    <div class="editor-side">
+      <label for="summary">Summary</label>
+      <textarea id="summary" name="summary" rows="4" maxlength="400" aria-describedby="summary-help">{{ values.summary }}</textarea>
+      <p class="help" id="summary-help">Shown in lists and search results. Left empty, the opening words are used.</p>
+      <label for="tags">Tags</label>
+      <input id="tags" name="tags" value="{{ values.tags }}" aria-describedby="tags-help">
+      <p class="help" id="tags-help">Separate up to 10 tags with commas.</p>
+      <label for="coverFile">Cover image</label>
+      {% if showsImage(values.cover_image) %}<img class="cover-thumb" src="{{ values.cover_image }}" alt="Current cover image">{% endif %}
+      <input id="coverFile" name="coverFile" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="cover-help">
+      <p class="help" id="cover-help">JPEG, PNG or WebP, up to 8 MB.</p>
+      <label for="cover_image">Cover image address</label>
+      <input id="cover_image" name="cover_image" maxlength="1000" value="{{ values.cover_image }}" aria-describedby="address-help">
+      <p class="help" id="address-help">Filled in after an upload. Clear it to remove the image.</p>
+      <label for="author_name">Author</label>
+      <input id="author_name" name="author_name" maxlength="200" value="{{ values.author_name }}">
+      <label for="slug">Web address</label>
+      <input id="slug" name="slug" maxlength="180" value="{{ values.slug }}" aria-describedby="slug-help">
+      <p class="help" id="slug-help">{% if post %}Changing it breaks existing links to this post.{% else %}Left empty, it is made from the title.{% endif %}</p>
+    </div>
+    <div class="editor-actions">
+      {% if isPublished %}
+      <button name="action" value="save">Save changes</button>
+      {% else %}
+      <button name="action" value="save">Save draft</button>
+      <button name="action" value="publish" class="secondary">Publish</button>
+      {% endif %}
+    </div>
+  </form>
+
+  {% if post %}
+  <div class="post-actions">
+    {% if isPublished %}
+    <form action="/admin/posts/{{ post.id }}/unpublish" method="post">
+      <input type="hidden" name="formToken" value="{{ person.session.csrfToken }}">
+      <button class="secondary">Unpublish</button>
+    </form>
+    {% endif %}
+    <details class="confirm">
+      <summary>Delete post</summary>
+      <form action="/admin/posts/{{ post.id }}/delete" method="post">
+        <input type="hidden" name="formToken" value="{{ person.session.csrfToken }}">
+        <button class="danger">Delete this post and its comments permanently</button>
+      </form>
+    </details>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

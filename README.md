@@ -1,49 +1,38 @@
-# fastapi_blog
-A blog application built with FastAPI, providing a fast, modern, and efficient backend for creating, managing, and publishing blog posts.
+# FastAPI Blog
 
-# Rag
+A blog built with FastAPI and PostgreSQL. Readers browse without an account, signed-in users comment, and administrators write and moderate. Users and administrators sign in through two separate Okta logins.
 
-ingestion
+## Start it
 
-docker compose exec fastapi python -m app.model.rag_retrieval
-
-
-#Build or update app in docker
-
-docker compose build fastapi
-
-## Check FAQ retrieval
-
-The default collection, `faq_documents`, reads files directly under `app/data`.
-Other collections read only `app/data/collections/<name>` and have separate
-Chroma storage, index manifests and Redis history. The server selects the
-collection at startup. Changing a chat session ID does not switch collections.
-
-With the other services already running, start a temporary foreground API on
-port 8001 from the existing image. The application directory is bind-mounted.
+You need Docker. Copy `env.example` to `.env`, fill in the passwords, then run:
 
 ```bash
-docker compose run --rm --no-deps -p 127.0.0.1:8001:8000 -e RAG_COLLECTION=return_test -e RAG_DEBUG=true fastapi
+docker compose up -d --build
+docker compose exec fastapi alembic upgrade head
 ```
 
-In another terminal, send a question. The first request indexes the fixture
-and uses the configured embedding and chat APIs.
+If you already have posts, make a backup before the second command. The [setup guide](doc/setup-guide.md) shows how.
+
+| Address | What it is |
+|---|---|
+| http://localhost:8000 | The blog |
+| http://localhost:8000/admin | The admin area |
+| http://localhost:8000/docs | The API, with a form for every endpoint |
+| http://localhost:8000/health | Whether the database and Redis work |
+
+Reading works right away. Signing in needs Okta, which the setup guide explains step by step.
+
+## Test it
 
 ```bash
-curl -sS http://localhost:8001/chat -H 'Content-Type: application/json' \
-  -d '{"question":"What is the fictional company return period and what proof is required?"}'
+docker compose run --rm --build tests
 ```
 
-Expect 14 days from purchase and a valid purchase receipt. Check that
-`sources` lists only `test_policy.txt`. This is a retrieval baseline.
-Sources report FAQ matches for this turn, including any follow-up FAQ searches.
-They do not prove which passages the model relied on. Stop the temporary API
-with Ctrl+C. The regular service on port 8000 keeps its original collection.
+The tests use their own databases and a stand-in for Okta, so they never touch your posts or your Okta account.
 
-- `RAG_DEBUG=true` logs filenames, chunk IDs, distances, acceptance decisions
-  and tool names. Leave it off when filenames are sensitive.
-- `RAG_MAX_DISTANCE` defaults to 1.5 for Chroma's squared L2 distance with
-  normalized OpenAI embeddings. Lower values reject more matches. Calibrate
-  against known relevant and irrelevant questions before deployment.
-- Restart the API after changing indexed files. Use a new collection when
-  changing embedding dimensions.
+## Documentation
+
+- [Setup guide](doc/setup-guide.md): Okta, environment variables, upgrades and common problems
+- [Diagrams](doc/README.md): architecture, database, UML models and flows
+- [Coding standards](doc/coding-standards.md): function names, docstrings and code structure
+- [Chat assistant](doc/chat-assistant.md): the optional FAQ assistant

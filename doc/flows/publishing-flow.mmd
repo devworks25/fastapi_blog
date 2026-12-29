@@ -1,0 +1,15 @@
+flowchart TD
+    start(["Admin opens the editor"]) --> write["Write title, content, tags and cover image"]
+    write --> preview["Preview the page"]
+    preview --> save{"Save or publish?"}
+    save -->|"Save draft"| valid1{"Input valid?"}
+    save -->|"Publish"| valid2{"Input valid?"}
+    valid1 -->|"No"| write
+    valid2 -->|"No"| write
+    valid1 -->|"Yes"| draft["Status: draft<br/>Visible to admins only"]
+    valid2 -->|"Yes"| published["Status: published<br/>First publish date is set once"]
+    draft -->|"Edit"| write
+    draft -->|"Publish"| published
+    published -->|"Edit"| write
+    published -->|"Unpublish"| draft
+    published --> readers(["Readers see it in lists, search and API"])

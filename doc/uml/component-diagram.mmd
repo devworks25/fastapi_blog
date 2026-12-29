@@ -1,0 +1,39 @@
+flowchart TB
+    subgraph clients["Clients"]
+        browser["«component»<br/>Browser pages"]
+        apiClient["«component»<br/>API client"]
+    end
+    subgraph application["FastAPI application"]
+        web["«component»<br/>app.web<br/>HTML pages and forms"]
+        api["«component»<br/>app.api<br/>JSON endpoints"]
+        auth["«component»<br/>app.auth<br/>Okta realms, tokens, sessions"]
+        chat["«component, optional»<br/>app.chat<br/>FAQ assistant"]
+        services["«component»<br/>app.services<br/>Blog rules"]
+        repositories["«component»<br/>app.repositories<br/>Database queries"]
+        core["«component»<br/>app.core<br/>Settings and errors"]
+    end
+    subgraph stores["Stores"]
+        postgres[("PostgreSQL")]
+        redis[("Redis")]
+        media[("Image folder")]
+    end
+    okta["«external»<br/>Okta"]
+    openai["«external»<br/>OpenAI and Tavily"]
+    browser -->|"session cookie"| web
+    apiClient -->|"bearer token"| api
+    web --> auth
+    api --> auth
+    web --> services
+    api --> services
+    chat --> auth
+    api -.->|"when enabled"| chat
+    auth --> services
+    services --> repositories
+    repositories --> postgres
+    services --> media
+    auth --> redis
+    auth --> okta
+    chat --> redis
+    chat --> openai
+    auth --> core
+    services --> core

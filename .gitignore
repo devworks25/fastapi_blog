@@ -224,3 +224,8 @@ app/data/chroma_db/
 app/data/.rag_manifests/
 app/data/collections/*/chroma_db/
 app/data/collections/*/.rag_manifests/
+
+# Uploaded images
+/media/
+
+.DS_Store

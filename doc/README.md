@@ -1,0 +1,55 @@
+# Diagrams
+
+Each diagram is an SVG image with its Mermaid source next to it. To change one, edit the `.mmd` file and render it again:
+
+```bash
+npx -p @mermaid-js/mermaid-cli mmdc -c doc/mermaid-config.json -b white -i doc/uml/domain-class-model.mmd -o doc/uml/domain-class-model.svg
+```
+
+## Architecture
+
+The blog and the admin area share one application and one database, but have separate Okta clients, authorization servers, sessions and token checks.
+
+![System architecture](architecture/system-architecture.svg)
+
+## Database
+
+![Database schema](database/database-schema.svg)
+
+## UML models
+
+### Domain classes
+
+![Domain class model](uml/domain-class-model.svg)
+
+### Login classes
+
+![Authentication class model](uml/authentication-class-model.svg)
+
+### Components
+
+![Component diagram](uml/component-diagram.svg)
+
+### Blog user login
+
+![User login sequence](uml/user-login-sequence.svg)
+
+### Administrator login
+
+Three things differ from the user login: Okta always asks for a fresh sign-in, the `blog-admins` group is required, and the cookie is only sent to `/admin`.
+
+![Administrator login sequence](uml/admin-login-sequence.svg)
+
+## Flows
+
+### Who may do what
+
+![Request authorization flow](flows/request-authorization-flow.svg)
+
+### Writing and publishing
+
+![Publishing flow](flows/publishing-flow.svg)
+
+### Commenting
+
+![Comment flow](flows/comment-flow.svg)

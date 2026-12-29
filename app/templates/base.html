@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ settings.blog_name }}{% endblock %}</title>
+  <meta name="description" content="{% block description %}{{ settings.blog_tagline }}{% endblock %}">
+  <meta name="color-scheme" content="light dark">
+  {% block head %}{% endblock %}
+  <link rel="icon" href="{{ staticUrl('icon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ staticUrl('css/blog.css') }}">
+  <script src="{{ staticUrl('js/theme.js') }}"></script>
+</head>
+<body class="{% block bodyClass %}{% endblock %}">
+  <a class="skip-link" href="#main">Skip to content</a>
+  {% block header %}
+  <header class="site-header">
+    <a class="site-name" href="/">{{ settings.blog_name }}</a>
+    <nav aria-label="Main">
+      <a href="/about">About</a>
+      {% if person %}
+      <a href="/profile">{{ person.account.display_name }}</a>
+      <form action="/logout" method="post">
+        <input type="hidden" name="formToken" value="{{ person.session.csrfToken }}">
+        <button class="link-button">Sign out</button>
+      </form>
+      {% else %}
+      <a href="/login{{ buildQuery(next=request.url.path) }}">Sign in</a>
+      {% endif %}
+      <button class="theme-button" type="button" data-theme-button aria-label="Switch between light and dark" hidden></button>
+    </nav>
+  </header>
+  {% endblock %}
+  <main id="main">{% block main %}{% endblock %}</main>
+  {% block footer %}
+  <footer class="site-footer">
+    <p>{{ settings.blog_name }}. {{ settings.blog_tagline }}</p>
+    <p><a href="/docs">API</a> <a href="/admin">Admin</a></p>
+  </footer>
+  {% endblock %}
+</body>
+</html>

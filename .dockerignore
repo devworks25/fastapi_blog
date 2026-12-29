@@ -1,0 +1,11 @@
+.git
+.env
+.venv
+venv
+data-sync
+media
+doc
+**/__pycache__
+**/.DS_Store
+**/chroma_db
+**/.rag_manifests

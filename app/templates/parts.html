@@ -1,0 +1,17 @@
+{% macro pagination(result, path, parameters) %}
+{% if result.pageCount > 1 %}
+<nav class="pagination" aria-label="Pages">
+  {% if result.page > 1 %}<a rel="prev" href="{{ path }}{{ buildQuery(page=result.page - 1 if result.page > 2 else '', **parameters) }}">Newer</a>{% endif %}
+  <span>Page {{ result.page }} of {{ result.pageCount }}</span>
+  {% if result.page < result.pageCount %}<a rel="next" href="{{ path }}{{ buildQuery(page=result.page + 1, **parameters) }}">Older</a>{% endif %}
+</nav>
+{% endif %}
+{% endmacro %}
+
+{% macro tagLinks(tags) %}
+{% if tags %}
+<ul class="tag-list" aria-label="Tags">
+  {% for tag in tags %}<li><a href="/{{ buildQuery(tag=tag.slug) }}">{{ tag.name }}</a></li>{% endfor %}
+</ul>
+{% endif %}
+{% endmacro %}

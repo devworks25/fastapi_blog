@@ -1,37 +1,38 @@
-import logging
-import os
-from contextlib import contextmanager
-from typing import Iterator
+"""Database engine and session handling."""
 
-from sqlalchemy import create_engine
-from sqlalchemy.engine import URL
+from collections.abc import Iterator
+from functools import lru_cache
+
+from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-logger = logging.getLogger(__name__)
-
-database_url = URL.create(
-    drivername="postgresql+psycopg2",
-    username=os.getenv("DB_USER", "fastapi_user"),
-    password=os.getenv("DB_PASSWORD"),
-    host=os.getenv("DB_HOST", "127.0.0.1"),
-    port=int(os.getenv("DB_PORT", "5432")),
-    database=os.getenv("DB_NAME", "fastapi_blog"),
-)
-engine = create_engine(database_url, pool_pre_ping=True, connect_args={"connect_timeout": 5})
-SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False,autocommit=False)
+from ..core.config import loadSettings
 
 
 class Base(DeclarativeBase):
-    pass
+    """Parent of every database model."""
 
 
-@contextmanager
-def managed_db_session() -> Iterator[Session]:
-    session = SessionLocal()
-    try:
+@lru_cache(maxsize=1)
+def openEngine() -> Engine:
+    """Create the shared database engine on first use.
+
+    Returns:
+        The SQLAlchemy engine for the configured PostgreSQL database.
+    """
+    return create_engine(
+        loadSettings().buildDatabaseUrl(), pool_pre_ping=True, connect_args={"connect_timeout": 5}
+    )
+
+
+def provideSession() -> Iterator[Session]:
+    """Give one request its own database session, for use as a FastAPI dependency.
+
+    Services commit their own work. Anything left uncommitted is rolled back
+    when the session closes.
+
+    Yields:
+        An open database session.
+    """
+    with sessionmaker(bind=openEngine(), expire_on_commit=False)() as session:
         yield session
-    except Exception:
-        session.rollback()
-        raise
-    finally:
-        session.close()

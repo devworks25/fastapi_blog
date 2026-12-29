@@ -1,0 +1,47 @@
+erDiagram
+    accounts |o--o{ posts : "writes as admin"
+    accounts ||--o{ comments : writes
+    posts ||--o{ comments : has
+    posts ||--o{ post_tags : has
+    tags ||--o{ post_tags : labels
+    accounts {
+        integer id PK
+        varchar issuer UK "unique with role and okta_user_id"
+        varchar okta_user_id UK "unique with role and issuer"
+        varchar role "user or admin"
+        varchar email
+        varchar display_name
+        timestamptz created_at
+        timestamptz last_seen_at
+    }
+    posts {
+        integer id PK
+        varchar title
+        varchar slug UK
+        varchar summary
+        text content "Markdown"
+        varchar cover_image "nullable"
+        varchar status "draft or published"
+        varchar author_name "nullable"
+        integer author_account_id FK "nullable"
+        timestamptz published_at "nullable"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    tags {
+        integer id PK
+        varchar name
+        varchar slug UK
+    }
+    post_tags {
+        integer post_id PK, FK
+        integer tag_id PK, FK
+    }
+    comments {
+        integer id PK
+        integer post_id FK
+        integer account_id FK
+        text body
+        boolean is_hidden
+        timestamptz created_at
+    }

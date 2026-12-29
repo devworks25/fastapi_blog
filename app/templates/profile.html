@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Your profile | {{ settings.blog_name }}{% endblock %}
+{% block main %}
+<div class="simple-page">
+  <h1>{{ person.account.display_name }}</h1>
+  <p class="byline"><span>{{ person.account.email }}</span> <span>Member since {{ person.account.created_at | formatDate }}</span></p>
+  <p>Your name and email come from Okta. Change them there and sign in again to update them here.</p>
+  <h2>Your comments</h2>
+  {% for comment in comments %}
+  <article class="comment">
+    <p class="comment-meta">
+      {% if comment.post.status == "published" %}<a href="/posts/{{ comment.post.slug }}#comment-{{ comment.id }}">{{ comment.post.title }}</a>{% else %}<span>A post that is no longer published</span>{% endif %}
+      <time datetime="{{ comment.created_at.isoformat() }}">{{ comment.created_at | formatDate }}</time>
+      {% if comment.is_hidden %}<span class="status">Hidden by an administrator</span>{% endif %}
+    </p>
+    <p class="comment-body">{{ comment.body }}</p>
+    <details class="confirm">
+      <summary>Delete</summary>
+      <form action="/comments/{{ comment.id }}/delete" method="post">
+        <input type="hidden" name="formToken" value="{{ person.session.csrfToken }}">
+        <button class="danger">Delete this comment permanently</button>
+      </form>
+    </details>
+  </article>
+  {% else %}
+  <p>You haven't commented yet. <a href="/">Find a post to discuss</a>.</p>
+  {% endfor %}
+</div>
+{% endblock %}
