@@ -21,7 +21,7 @@ If you already have posts, make a backup before the second command. The [setup g
 | http://localhost:8000/auth/admin/login | Sign-in for administrators |
 | http://localhost:8000/openapi.json | The description of every endpoint, which tools such as Postman can import |
 
-Reading works right away. Signing in needs Okta, which the setup guide explains step by step.
+Reading works right away. Signing in needs Okta. The [Okta guide](doc/okta-setup.md) explains every step.
 
 ## Find your way around
 
@@ -59,7 +59,8 @@ The tests use their own databases and a stand-in for Okta, so they never touch y
 
 ## Documentation
 
-- [Setup guide](doc/setup-guide.md): Okta, environment variables, upgrades and common problems
+- [Okta setup](doc/okta-setup.md): from creating an account to both logins working
+- [Setup guide](doc/setup-guide.md): environment variables, upgrades and common problems
 - [Diagrams](doc/README.md): architecture, database, UML models and flows
 - [Coding standards](doc/coding-standards.md): function names, docstrings and code structure
 - [Chat assistant](doc/chat-assistant.md): the optional FAQ assistant

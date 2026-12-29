@@ -25,87 +25,7 @@ Migrations never run by themselves, so an update can't change your data before y
 
 ## 2. Connect Okta
 
-You need administrator access to an Okta organization. The two logins use separate settings from start to finish.
-
-Custom authorization servers require Okta's API Access Management, which is [an optional add-on for production organizations](https://developer.okta.com/docs/concepts/auth-servers/). The free Integrator plan includes one custom server, named `default`. [Okta says](https://support.okta.com/help/s/article/Custom-auth-server-creation-restriction-customer-FAQ?language=en_US) that paid plans need API Access Management for more than that one. Its pages don't say whether the free plan allows a second, so try **Add Authorization Server** first. If not, see [Only one authorization server](#only-one-authorization-server).
-
-### Create the group
-
-1. Go to **Directory > Groups** and add a group named `blog-admins`.
-2. Add yourself and any other administrator.
-
-### Create the two applications
-
-Go to **Applications and Resources > Applications > Create App Integration**. If Okta asks, choose **Classic experience**. Then choose **OIDC - OpenID Connect** and **Web Application**, and create both:
-
-| Setting | Blog users | Administrators |
-|---|---|---|
-| Name | Blog Web | Blog Admin |
-| Grant type | Authorization Code | Authorization Code |
-| Sign-in redirect URI | `http://localhost:8000/auth/user/callback` | `http://localhost:8000/auth/admin/callback` |
-| Assignments | Everyone who may comment | Only the `blog-admins` group |
-
-After saving, open each application's **General** tab and click **Edit** under **Client Credentials**. Set **Client authentication** to **Client secret**, and switch on **Proof Key for Code Exchange (PKCE)**. The blog works without that switch, but with it Okta refuses sign-ins that lack PKCE.
-
-### Create the two authorization servers
-
-Go to **Security > API > Authorization Servers > Add Authorization Server** and create both:
-
-| Setting | Blog users | Administrators |
-|---|---|---|
-| Name | Blog Users | Blog Admins |
-| Audience | `api://blog-user` | `api://blog-admin` |
-
-On **Blog Users**, open **Access Policies** and add a policy. Choose **The following clients** and enter **Blog Web** only. Then add a rule that allows the Authorization Code grant, any user assigned the app, and the scopes `openid`, `profile` and `email`. Without a policy and a rule, Okta refuses every sign-in.
-
-On **Blog Admins**, do the same for the client **Blog Admin** only, with two differences in the rule:
-
-- Limit it to users who are assigned the app and are a member of `blog-admins`.
-- Choose a short access token lifetime, such as one hour. Someone removed from the group keeps access until their token expires.
-
-Then open **Claims** on **Blog Admins** and add the claim the blog checks:
-
-| Field | Value |
-|---|---|
-| Name | `groups` |
-| Include in token type | Access Token |
-| Value type | Groups |
-| Filter | Equals `blog-admins` |
-| Include in | Any scope |
-
-### Copy the values
-
-Put these in `.env`. The issuer is the **Issuer URI** on each server's settings page. Copy it exactly, including the `/oauth2/...` part. The address without it belongs to Okta's own server, whose tokens an application can't check. Client ID and secret are on each application's **General** tab.
-
-```bash
-OKTA_USER_ISSUER=https://your-org.okta.com/oauth2/...
-OKTA_USER_CLIENT_ID=
-OKTA_USER_CLIENT_SECRET=
-OKTA_ADMIN_ISSUER=https://your-org.okta.com/oauth2/...
-OKTA_ADMIN_CLIENT_ID=
-OKTA_ADMIN_CLIENT_SECRET=
-```
-
-Run `docker compose up -d` to apply them.
-
-### Check both logins
-
-1. Open http://localhost:8000/auth/user/login in a browser and sign in. The answer is JSON with an `access_token`.
-2. Send the token to a user endpoint. It returns your profile:
-
-   ```bash
-   curl http://localhost:8000/api/v1/me -H "Authorization: Bearer PASTE_THE_TOKEN"
-   ```
-
-3. Send the same token to http://localhost:8000/api/v1/admin/me. The answer must be 401.
-4. Open http://localhost:8000/auth/admin/login and sign in as a member of `blog-admins`. This token works for `/api/v1/admin/me`, and gets 401 from `/api/v1/me`.
-5. Try the admin login with an account outside the group. Okta or the API must refuse it.
-
-### Only one authorization server
-
-Both logins can share a server if you set `OKTA_ALLOW_SHARED_ISSUER=true` and use the same issuer for both. Set both audiences to that server's audience, and give each application its own policy.
-
-This is weaker. The logins are then kept apart by client ID and the admin group, and no longer by issuer, signing key and audience.
+Follow [Okta setup, step by step](okta-setup.md). It starts with creating an Okta account and ends with both logins working.
 
 ## 3. Environment variables
 
@@ -216,7 +136,7 @@ docker compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTG
 
 Import http://localhost:8000/openapi.json into a tool such as Postman to get every endpoint with its fields.
 
-Reading posts needs no token. For the other endpoints, sign in as shown in [Check both logins](#check-both-logins) and send the `access_token` in the `Authorization: Bearer` header. For example, this publishes a post:
+Reading posts needs no token. For the other endpoints, sign in as shown in [steps 10 and 11 of the Okta guide](okta-setup.md#step-10-sign-in-as-a-blog-user) and send the `access_token` in the `Authorization: Bearer` header. For example, this publishes a post:
 
 ```bash
 curl http://localhost:8000/api/v1/admin/posts \
@@ -264,12 +184,9 @@ The tests create databases named `fastapi_blog_test_...`, so the database user n
 
 ## Common problems
 
+For problems with signing in, see [the Okta guide](okta-setup.md#if-something-goes-wrong).
+
 | What you see | What to do |
 |---|---|
 | Health says `migration needed` | Run `docker compose exec fastapi alembic upgrade head`. |
-| "The user login isn't configured yet" | Fill in the issuer, client ID and secret of that login, then run `docker compose up -d`. |
-| Okta reports a wrong redirect URI | Compare it with the callback in the application. Scheme, port and path must match `BASE_URL` exactly. |
-| Okta reports that the policy failed | Add an access policy for that client on that login's authorization server. |
-| "This area is for blog administrators only" | Check the group membership and the `groups` claim in the access token. |
-| "The sign-in couldn't be verified" | Check that issuer and audience belong to the same authorization server, and that the computer's clock is right. |
 | The app stops at startup | Run `docker compose logs fastapi`. The last lines name the wrong setting. |
