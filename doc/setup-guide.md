@@ -27,7 +27,7 @@ Migrations never run by themselves, so an update can't change your data before y
 
 You need administrator access to an Okta organization. The two logins use separate settings from start to finish.
 
-Custom authorization servers require Okta's API Access Management, which is [an optional add-on for production organizations](https://developer.okta.com/docs/concepts/auth-servers/). The free Integrator plan includes one custom server, named `default`. Check whether yours lets you add a second. If not, see [Only one authorization server](#only-one-authorization-server).
+Custom authorization servers require Okta's API Access Management, which is [an optional add-on for production organizations](https://developer.okta.com/docs/concepts/auth-servers/). The free Integrator plan includes one custom server, named `default`. [Okta says](https://support.okta.com/help/s/article/Custom-auth-server-creation-restriction-customer-FAQ?language=en_US) that paid plans need API Access Management for more than that one. Its pages don't say whether the free plan allows a second, so try **Add Authorization Server** first. If not, see [Only one authorization server](#only-one-authorization-server).
 
 ### Create the group
 
@@ -36,15 +36,16 @@ Custom authorization servers require Okta's API Access Management, which is [an 
 
 ### Create the two applications
 
-Go to **Applications > Applications > Create App Integration**, choose **OIDC** and **Web Application**, and create both:
+Go to **Applications and Resources > Applications > Create App Integration**. If Okta asks, choose **Classic experience**. Then choose **OIDC - OpenID Connect** and **Web Application**, and create both:
 
 | Setting | Blog users | Administrators |
 |---|---|---|
 | Name | Blog Web | Blog Admin |
 | Grant type | Authorization Code | Authorization Code |
-| Require PKCE | On | On |
 | Sign-in redirect URI | `http://localhost:8000/auth/user/callback` | `http://localhost:8000/auth/admin/callback` |
 | Assignments | Everyone who may comment | Only the `blog-admins` group |
+
+After saving, open each application's **General** tab and click **Edit** under **Client Credentials**. Set **Client authentication** to **Client secret**, and switch on **Proof Key for Code Exchange (PKCE)**. The blog works without that switch, but with it Okta refuses sign-ins that lack PKCE.
 
 ### Create the two authorization servers
 
@@ -55,11 +56,11 @@ Go to **Security > API > Authorization Servers > Add Authorization Server** and 
 | Name | Blog Users | Blog Admins |
 | Audience | `api://blog-user` | `api://blog-admin` |
 
-On **Blog Users**, open **Access Policies** and add a policy for the client **Blog Web** only. Add a rule that allows the Authorization Code grant and the scopes `openid`, `profile` and `email`.
+On **Blog Users**, open **Access Policies** and add a policy. Choose **The following clients** and enter **Blog Web** only. Then add a rule that allows the Authorization Code grant, any user assigned the app, and the scopes `openid`, `profile` and `email`. Without a policy and a rule, Okta refuses every sign-in.
 
 On **Blog Admins**, do the same for the client **Blog Admin** only, with two differences in the rule:
 
-- Limit it to members of `blog-admins`.
+- Limit it to users who are assigned the app and are a member of `blog-admins`.
 - Choose a short access token lifetime, such as one hour. Someone removed from the group keeps access until their token expires.
 
 Then open **Claims** on **Blog Admins** and add the claim the blog checks:
@@ -67,14 +68,14 @@ Then open **Claims** on **Blog Admins** and add the claim the blog checks:
 | Field | Value |
 |---|---|
 | Name | `groups` |
-| Include in token type | Access Token, Always |
+| Include in token type | Access Token |
 | Value type | Groups |
 | Filter | Equals `blog-admins` |
 | Include in | Any scope |
 
 ### Copy the values
 
-Put these in `.env`. The issuer is the **Issuer URI** on each server's settings page. Client ID and secret are on each application's **General** page.
+Put these in `.env`. The issuer is the **Issuer URI** on each server's settings page. Copy it exactly, including the `/oauth2/...` part. The address without it belongs to Okta's own server, whose tokens an application can't check. Client ID and secret are on each application's **General** tab.
 
 ```bash
 OKTA_USER_ISSUER=https://your-org.okta.com/oauth2/...
@@ -231,7 +232,7 @@ The API keeps no session, so there is no sign-out endpoint. A token works until 
 The React app signs people in with Okta itself and sends the token to this API.
 
 1. Set `ALLOWED_ORIGINS` to a list with the address of the React app, such as `["http://localhost:3000"]`. Browsers block its requests otherwise.
-2. In Okta, create two applications of the type **Single-Page Application**, one for users and one for administrators. Add each one to the access policy of its own authorization server.
+2. In Okta, create two applications of the type **Single-Page Application**, one for users and one for administrators. Add each one to the access policy of its own authorization server. If the browser blocks the app's calls to Okta, add its address under **Security > API > Trusted Origins** with the type **CORS**.
 3. Put their client IDs in `OKTA_USER_CLIENT_ID` and `OKTA_ADMIN_CLIENT_ID`, and leave both client secrets empty. A browser app can't keep a secret.
 4. In the React app, sign in with the authorization code flow with PKCE, for example with Okta's React library. Use `prompt=login` for administrators, so that they always enter their password.
 
