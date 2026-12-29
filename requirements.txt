@@ -1,0 +1,35 @@
+# API and database
+fastapi[all]
+uvicorn[standard]
+pydantic
+argon2-cffi
+python-dotenv
+sqlalchemy
+psycopg2
+redis
+
+# Chat and retrieval
+openai
+httpx
+langchain
+langchain-core
+langchain-community
+langchain-openai
+langchain-text-splitters
+langchain-tavily
+langchain-experimental
+langchain-chroma
+langchain-pinecone
+chromadb
+langgraph
+langsmith
+tiktoken
+numpy
+tenacity
+
+# Document loaders
+pypdf
+docx2txt
+openpyxl
+xlrd
+python-pptx
