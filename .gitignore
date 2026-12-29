@@ -219,7 +219,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
- data-sync/
+data-sync/
 app/data/chroma_db/
 app/data/.rag_manifests/
 app/data/collections/*/chroma_db/
