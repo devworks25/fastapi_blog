@@ -8,7 +8,7 @@ npx -p @mermaid-js/mermaid-cli mmdc -c doc/mermaid-config.json -b white -i doc/u
 
 ## Architecture
 
-Blog users and administrators share one application and one database, but have separate Okta clients, authorization servers, sign-in addresses and token checks.
+Blog users and administrators share one application and one database, and are managed in one Okta account. Inside it, each login has its own client and authorization server. The API gives each login its own sign-in address and token checks.
 
 ![System architecture](architecture/system-architecture.svg)
 

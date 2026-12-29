@@ -25,7 +25,7 @@ Migrations never run by themselves, so an update can't change your data before y
 
 ## 2. Connect Okta
 
-Follow [Okta setup, step by step](okta-setup.md). It starts with creating an Okta account and ends with both logins working.
+Follow [Okta setup, step by step](okta-setup.md). One Okta account holds both logins. The guide starts with creating that account and ends with both logins working.
 
 ## 3. Environment variables
 

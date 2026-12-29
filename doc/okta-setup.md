@@ -2,10 +2,15 @@
 
 This guide starts with no Okta account and ends with a working blog user sign-in and administrator sign-in on your own computer.
 
-You create two of almost everything. That keeps the two logins apart, so a blog user's token never works for an administrator endpoint.
+## One Okta account for both logins
+
+You need only **one Okta account**. Blog users and administrators are both in it, and you manage them in the same Admin Console.
+
+Inside that account, each login gets its own application and its own authorization server. That keeps the logins apart, so a blog user's token never works for an administrator endpoint.
 
 | | Blog users | Administrators |
 |---|---|---|
+| Okta account | Your account | The same account |
 | Okta application | Blog Web | Blog Admin |
 | Authorization server | Blog Users | Blog Admins |
 | Audience | `api://blog-user` | `api://blog-admin` |
@@ -16,9 +21,9 @@ Before you start, open http://localhost:8000/health. It should say `healthy`. If
 
 Okta sometimes renames its menus. If a name differs slightly from this guide, look for the closest match.
 
-## Step 1: Create an Okta account
+## Step 1: Create your one Okta account
 
-Skip this step if you already have an Okta organization in which you are an administrator.
+You do this step only once. Skip it if you already have an Okta account in which you are an administrator. Okta calls such an account an organization, or org.
 
 1. Open https://developer.okta.com/signup/ and choose the **Integrator Free Plan**.
 2. Fill in the form with a business email address, such as one from your company or your own domain. Okta [requires one](https://developer.okta.com/docs/reference/org-defaults/) and [refuses Gmail and similar personal addresses](https://devforum.okta.com/t/request-for-okta-integrator-free-plan-access-as-an-independent-developer/35385).
@@ -190,6 +195,8 @@ OKTA_ADMIN_GROUP=blog-admins
 | `OKTA_ADMIN_CLIENT_ID`, `OKTA_ADMIN_CLIENT_SECRET` | Application **Blog Admin**, tab **General** |
 
 An issuer looks like `https://your-org.okta.com/oauth2/aus1a2b3c4d5e6f7g8h9`. Copy it with the `/oauth2/...` part. The address without that part belongs to a different Okta server, and its tokens don't work here.
+
+Both issuers begin with the same `https://your-org.okta.com`, because both logins are in one account. Only the part after `/oauth2/` differs.
 
 Keep the secrets in `.env` only. Git ignores that file. Don't paste secrets into a chat or an email.
 
