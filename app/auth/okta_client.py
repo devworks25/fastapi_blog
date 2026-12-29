@@ -90,7 +90,7 @@ class OktaClient:
         parameters = {
             "client_id": self.oktaLogin.clientId,
             "response_type": "code",
-            "scope": "openid profile email",
+            "scope": self.oktaLogin.scopes,
             "redirect_uri": self.oktaLogin.callbackUrl,
             "state": state,
             "nonce": nonce,

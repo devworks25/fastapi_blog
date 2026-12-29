@@ -26,7 +26,7 @@ def createPrivateKey() -> rsa.RSAPrivateKey:
 
 @dataclass
 class FakeOkta:
-    """Two authorization servers with separate keys, like the real setup."""
+    """One application and one authorization server for both logins, like the real setup."""
 
     oktaLogins: tuple[OktaLogin, ...]
     keys: dict[str, rsa.RSAPrivateKey] = field(default_factory=dict)
@@ -36,20 +36,18 @@ class FakeOkta:
     keyDownloads: int = 0
 
     def signToken(self, oktaLogin: OktaLogin, claims: dict[str, Any], signingIssuer: str = "") -> str:
-        """Sign claims the way one of the servers would.
+        """Sign claims the way the server would.
 
         Args:
-            oktaLogin: The login whose key ID is put in the header.
+            oktaLogin: The login that issues the token.
             claims: The token claims.
-            signingIssuer: Sign with this issuer's key instead, to forge a token.
+            signingIssuer: Sign with another issuer's key instead, to forge a token.
 
         Returns:
             The encoded token.
         """
-        for known in self.oktaLogins:
-            self.keys.setdefault(known.issuer, createPrivateKey())
-        key = self.keys[signingIssuer or oktaLogin.issuer]
-        return jwt.encode(claims, key, algorithm="RS256", headers={"kid": f"key-{oktaLogin.role.value}"})
+        key = self.keys.setdefault(signingIssuer or oktaLogin.issuer, createPrivateKey())
+        return jwt.encode(claims, key, algorithm="RS256", headers={"kid": "blog-key"})
 
     def createAccessToken(
         self, oktaLogin: OktaLogin, userId: str = "00u1", signingIssuer: str = "", **changes: Any
@@ -74,6 +72,7 @@ class FakeOkta:
             "sub": f"{userId}@example.com",
             "iat": now,
             "exp": now + 3600,
+            "scp": oktaLogin.scopes.split(),
             "groups": ["Everyone", oktaLogin.requiredGroup] if oktaLogin.requiredGroup else ["Everyone"],
             **changes,
         }
@@ -93,7 +92,7 @@ class FakeOkta:
         """
         query = {name: values[0] for name, values in parse_qs(urlsplit(authorizationUrl).query).items()}
         oktaLogin = next(
-            oktaLogin for oktaLogin in self.oktaLogins if oktaLogin.clientId == query["client_id"]
+            oktaLogin for oktaLogin in self.oktaLogins if oktaLogin.scopes == query["scope"]
         )
         code = f"code-{len(self.pendingCodes)}"
         self.pendingCodes[code] = {
@@ -129,7 +128,7 @@ class FakeOkta:
                 jwt.algorithms.RSAAlgorithm.to_jwk(self.keys[oktaLogin.issuer].public_key())
             )
             return httpx.Response(
-                200, json={"keys": [{**publicKey, "kid": f"key-{oktaLogin.role.value}", "use": "sig"}]}
+                200, json={"keys": [{**publicKey, "kid": "blog-key", "use": "sig"}]}
             )
         if address == oktaLogin.buildEndpointUrl("token"):
             return self.answerTokenRequest(oktaLogin, request)
@@ -146,7 +145,7 @@ class FakeOkta:
         """Check a code exchange as strictly as Okta does.
 
         Args:
-            oktaLogin: The login whose token endpoint was called.
+            oktaLogin: Either login, because both share the application.
             request: The outgoing request.
 
         Returns:
@@ -156,16 +155,17 @@ class FakeOkta:
         credentials = base64.b64encode(f"{oktaLogin.clientId}:{oktaLogin.clientSecret}".encode()).decode()
         if request.headers.get("authorization") != f"Basic {credentials}":
             return httpx.Response(401, json={"error": "invalid_client"})
+        # Both logins share this address, so the code tells which login it belongs to.
         login = self.pendingCodes.pop(form.get("code", ""), None)
         digest = hashlib.sha256(form.get("code_verifier", "").encode()).digest()
         challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
         if (
             login is None
-            or login["oktaLogin"] != oktaLogin
             or login["query"]["code_challenge"] != challenge
             or login["query"]["redirect_uri"] != form.get("redirect_uri")
         ):
             return httpx.Response(400, json={"error": "invalid_grant"})
+        oktaLogin = login["oktaLogin"]
         now = int(time.time())
         idClaims = {
             "iss": oktaLogin.issuer,

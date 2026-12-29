@@ -8,7 +8,7 @@ npx -p @mermaid-js/mermaid-cli mmdc -c doc/mermaid-config.json -b white -i doc/u
 
 ## Architecture
 
-Blog users and administrators share one application and one database, and are managed in one Okta account. Inside it, each login has its own client and authorization server. The API gives each login its own sign-in address and token checks.
+Blog users and administrators share one application and one database, and are managed in one Okta account. Both logins use the same Okta application and authorization server. Each has its own sign-in address and token checks. Only administrators get the scope `blog.admin`, which separates the two kinds of token.
 
 ![System architecture](architecture/system-architecture.svg)
 
@@ -42,7 +42,7 @@ Each endpoint calls one service. A service holds the rules and uses repositories
 
 ### Administrator login
 
-Three things differ from the user login: Okta always asks for a fresh sign-in, the `blog-admins` group is required, and the returned token only works for `/api/v1/admin`.
+Three things differ from the user login: Okta always asks for a fresh sign-in, the `blog.admin` scope and the `blog-admins` group are required, and the returned token only works for `/api/v1/admin`.
 
 ![Administrator login sequence](uml/admin-login-sequence.svg)
 

@@ -2,20 +2,27 @@
 
 This guide starts with no Okta account and ends with a working blog user sign-in and administrator sign-in on your own computer.
 
-## One Okta account for both logins
+## One account, one application
 
-You need only **one Okta account**. Blog users and administrators are both in it, and you manage them in the same Admin Console.
+You need **one Okta account**, and in it **one application** and **one authorization server**. Blog users and administrators share them, and you manage everyone in the same Admin Console.
 
-Inside that account, each login gets its own application and its own authorization server. That keeps the logins apart, so a blog user's token never works for an administrator endpoint.
+| In Okta | Value |
+|---|---|
+| Application | `FastAPI Blog` |
+| Authorization server | `Blog` |
+| Audience | `api://blog` |
+| Group for administrators | `blog-admins` |
+| Scope for administrators | `blog.admin` |
+
+The blog still has two sign-in addresses:
 
 | | Blog users | Administrators |
 |---|---|---|
-| Okta account | Your account | The same account |
-| Okta application | Blog Web | Blog Admin |
-| Authorization server | Blog Users | Blog Admins |
-| Audience | `api://blog-user` | `api://blog-admin` |
+| Sign-in address | `http://localhost:8000/auth/user/login` | `http://localhost:8000/auth/admin/login` |
 | Callback address | `http://localhost:8000/auth/user/callback` | `http://localhost:8000/auth/admin/callback` |
-| Who may sign in | Everyone | Members of the group `blog-admins` |
+| Who may sign in | Everyone | Members of `blog-admins` |
+
+A scope is a permission that is written into a token. Only the administrator sign-in asks for `blog.admin`, and Okta only gives it to members of `blog-admins`. The blog checks both the scope and the group, so a blog user's token never works for an administrator endpoint.
 
 Before you start, open http://localhost:8000/health. It should say `healthy`. If it doesn't, follow [section 1 of the setup guide](setup-guide.md#1-start-the-blog) first.
 
@@ -58,7 +65,7 @@ Don't add this person to `blog-admins`.
 
 **Check:** the person appears under **Directory > People** as active.
 
-## Step 4: Create the application for blog users
+## Step 4: Create the application
 
 1. Go to **Applications and Resources > Applications** and click **Create App Integration**.
 2. If Okta offers a choice of experiences, choose **Classic experience**.
@@ -67,9 +74,9 @@ Don't add this person to `blog-admins`.
 
    | Field | Value |
    |---|---|
-   | App integration name | `Blog Web` |
+   | App integration name | `FastAPI Blog` |
    | Grant type | **Authorization Code** only |
-   | Sign-in redirect URIs | `http://localhost:8000/auth/user/callback` |
+   | Sign-in redirect URIs | Add both: `http://localhost:8000/auth/user/callback` and `http://localhost:8000/auth/admin/callback` |
    | Sign-out redirect URIs | Remove any value. The blog doesn't use it. |
    | Assignments | The option for everyone in your organization |
 
@@ -77,80 +84,33 @@ Don't add this person to `blog-admins`.
 6. On the **General** tab, find **Client Credentials** and click **Edit**.
 7. Set **Client authentication** to **Client secret**, switch on **Proof Key for Code Exchange (PKCE)**, and click **Save**.
 
-**Check:** the **General** tab shows a **Client ID** and a client secret. Leave this page open, because you need both in step 8.
+**Check:** the **General** tab shows a **Client ID**, a client secret and both redirect addresses. Leave this page open, because you need the ID and the secret in step 8.
 
-## Step 5: Create the application for administrators
-
-Repeat step 4 with these values:
-
-| Field | Value |
-|---|---|
-| App integration name | `Blog Admin` |
-| Grant type | **Authorization Code** only |
-| Sign-in redirect URIs | `http://localhost:8000/auth/admin/callback` |
-| Assignments | **Limit access to selected groups**, then `blog-admins` |
-
-Set the same **Client Credentials** as before.
-
-**Check:** the **Assignments** tab lists the group `blog-admins`, and the client ID differs from the one of Blog Web.
-
-## Step 6: Create the authorization server for blog users
+## Step 5: Create the authorization server
 
 An authorization server creates the tokens that the blog checks.
 
-### Create the server
-
 1. Go to **Security > API**. On the **Authorization Servers** tab, click **Add Authorization Server**.
-2. Enter the name `Blog Users` and the default audience `api://blog-user`. Click **Save**.
+2. Enter the name `Blog` and the default audience `api://blog`. Click **Save**.
 
-Okta lists the feature behind this, API Access Management, [as part of the free plan](https://developer.okta.com/docs/reference/org-defaults/). If you can't add a server, continue with [Only one authorization server](#only-one-authorization-server).
+Okta lists the feature behind this, API Access Management, [as part of the free plan](https://developer.okta.com/docs/reference/org-defaults/). If you can't add a server, see [If you can't add an authorization server](#if-you-cant-add-an-authorization-server).
 
-### Add the access policy and its rule
+**Check:** the server **Blog** is in the list and is active.
 
-Without a policy and a rule, Okta refuses every sign-in.
+## Step 6: Add the administrator scope and the groups claim
 
-1. Open the server **Blog Users**, go to **Access Policies** and click **Add Policy**.
-2. Enter the name `Blog Web only` and any description.
-3. Choose **The following clients** and select **Blog Web**. Click **Create Policy**.
-4. Click **Add Rule** and fill in the form:
+### Add the scope
 
-   | Field | Value |
-   |---|---|
-   | Rule name | `Blog users` |
-   | Grant type | **Authorization Code** |
-   | User is | **Any user assigned the app** |
-   | Scopes requested | **The following scopes**: `openid`, `profile`, `email` |
-   | Access token lifetime | 1 hour |
+1. Open the server **Blog**, go to the **Scopes** tab and click **Add Scope**.
+2. Enter the name `blog.admin`, exactly like this. Enter `Manage the blog` as display phrase and description.
+3. Leave the options for user consent and default scope off. If it were a default scope, tokens could contain it without asking.
+4. Click **Create**.
 
-5. Click **Create Rule**.
+### Add the claim
 
-**Check:** the policy and the rule are both shown as active.
+The blog looks for the group inside the administrator's token. This claim puts it there.
 
-## Step 7: Create the authorization server for administrators
-
-### Create the server and its policy
-
-Repeat step 6 with these values:
-
-| Field | Value |
-|---|---|
-| Server name | `Blog Admins` |
-| Default audience | `api://blog-admin` |
-| Policy name | `Blog Admin only` |
-| Policy client | **Blog Admin** |
-| Rule name | `Blog administrators` |
-| Grant type | **Authorization Code** |
-| User is | **Assigned the app and a member of one of the following**, then the group `blog-admins` |
-| Scopes requested | `openid`, `profile`, `email` |
-| Access token lifetime | 1 hour |
-
-Someone you remove from the group keeps access until their token expires, so keep the lifetime short.
-
-### Add the groups claim
-
-The blog looks for the group inside the administrator's token. This step puts it there.
-
-1. On the server **Blog Admins**, open the **Claims** tab and click **Add Claim**.
+1. On the same server, open the **Claims** tab and click **Add Claim**.
 2. Fill in the form:
 
    | Field | Value |
@@ -163,44 +123,61 @@ The blog looks for the group inside the administrator's token. This step puts it
 
 3. Click **Create**.
 
-### Look at the token before you continue
+**Check:** `blog.admin` is on the **Scopes** tab, and `groups` is on the **Claims** tab.
+
+## Step 7: Add the access policy with two rules
+
+The rules decide who gets which scope. Without them, Okta refuses every sign-in.
+
+1. On the server **Blog**, go to **Access Policies** and click **Add Policy**.
+2. Enter the name `Blog sign-in` and any description.
+3. Choose **The following clients** and select **FastAPI Blog**. Click **Create Policy**.
+4. Click **Add Rule**, fill in the first rule, and click **Create Rule**. Then do the same for the second one:
+
+   | Field | First rule | Second rule |
+   |---|---|---|
+   | Rule name | `Administrators` | `Blog users` |
+   | Grant type | **Authorization Code** | **Authorization Code** |
+   | User is | **Assigned the app and a member of one of the following**, then the group `blog-admins` | **Any user assigned the app** |
+   | Scopes requested | **The following scopes**: `openid`, `profile`, `email`, `blog.admin` | **The following scopes**: `openid`, `profile`, `email` |
+   | Access token lifetime | 1 hour | 1 hour |
+
+Don't choose **Any scopes** in the second rule. Okta would then give `blog.admin` to everyone. The blog would still refuse them because of the missing group, but you would lose one of the two protections.
+
+Someone you remove from the group keeps access until their token expires, so keep the lifetime short.
+
+**Check:** the policy and both rules are shown as active.
+
+### Look at a token before you continue
 
 1. On the same server, open the **Token Preview** tab.
-2. Choose the client **Blog Admin**, the grant type **Authorization Code**, your own user, and the scopes `openid`, `profile` and `email`.
+2. Choose the client **FastAPI Blog**, the grant type **Authorization Code**, your own user, and the scopes `openid`, `profile`, `email` and `blog.admin`.
 3. Create the preview and look at the access token.
 
-**Check:** the preview contains `"groups": ["blog-admins"]` and `"aud": "api://blog-admin"`. If `groups` is missing, compare the claim with the table above and your membership with step 2.
+**Check:** the preview contains `"groups": ["blog-admins"]` and `"aud": "api://blog"`, and `scp` contains `blog.admin`. Then choose the test user instead of yourself. Okta must refuse the preview, because the test user isn't an administrator.
 
 ## Step 8: Put the values in .env
 
 Open the file `.env` in the project folder and add these lines at the end. If some of them are already there, fill those in instead of adding them twice.
 
 ```bash
-OKTA_USER_ISSUER=
-OKTA_USER_AUDIENCE=api://blog-user
-OKTA_USER_CLIENT_ID=
-OKTA_USER_CLIENT_SECRET=
-OKTA_ADMIN_ISSUER=
-OKTA_ADMIN_AUDIENCE=api://blog-admin
-OKTA_ADMIN_CLIENT_ID=
-OKTA_ADMIN_CLIENT_SECRET=
+OKTA_ISSUER=
+OKTA_AUDIENCE=api://blog
+OKTA_CLIENT_ID=
+OKTA_CLIENT_SECRET=
 OKTA_ADMIN_GROUP=blog-admins
 ```
 
 | Value | Where to find it |
 |---|---|
-| `OKTA_USER_ISSUER` | **Security > API > Blog Users > Settings**, field **Issuer** |
-| `OKTA_USER_CLIENT_ID`, `OKTA_USER_CLIENT_SECRET` | Application **Blog Web**, tab **General** |
-| `OKTA_ADMIN_ISSUER` | **Security > API > Blog Admins > Settings**, field **Issuer** |
-| `OKTA_ADMIN_CLIENT_ID`, `OKTA_ADMIN_CLIENT_SECRET` | Application **Blog Admin**, tab **General** |
+| `OKTA_ISSUER` | **Security > API > Blog > Settings**, field **Issuer** |
+| `OKTA_CLIENT_ID`, `OKTA_CLIENT_SECRET` | Application **FastAPI Blog**, tab **General** |
 
 An issuer looks like `https://your-org.okta.com/oauth2/aus1a2b3c4d5e6f7g8h9`. Copy it with the `/oauth2/...` part. The address without that part belongs to a different Okta server, and its tokens don't work here.
 
-Both issuers begin with the same `https://your-org.okta.com`, because both logins are in one account. Only the part after `/oauth2/` differs.
+Keep the secret in `.env` only. Git ignores that file. Don't paste it into a chat or an email.
 
-Keep the secrets in `.env` only. Git ignores that file. Don't paste secrets into a chat or an email.
-
-**Check:** add `/.well-known/openid-configuration` to the end of each issuer and open both addresses in a browser. Each one shows JSON, and its `issuer` value is exactly what you put in `.env`.
+**Check:** add `/.well-known/openid-configuration` to the end of the issuer and open that address in a browser. It shows JSON, and its `issuer` value is exactly what you put in `.env`.
 
 ## Step 9: Restart the blog
 
@@ -208,12 +185,12 @@ In a terminal, go to the project folder and run:
 
 ```bash
 docker compose up -d
-docker compose exec fastapi printenv OKTA_USER_ISSUER OKTA_ADMIN_ISSUER
+docker compose exec fastapi printenv OKTA_ISSUER OKTA_CLIENT_ID
 ```
 
 The first command restarts the blog with the new settings.
 
-**Check:** the second command prints your two issuers. If the blog doesn't start, run `docker compose logs fastapi`. The last lines name the wrong setting.
+**Check:** the second command prints your issuer and your client ID. If the blog doesn't start, run `docker compose logs fastapi`. The last lines name the wrong setting.
 
 ## Step 10: Sign in as a blog user
 
@@ -297,42 +274,28 @@ A token works for one hour. After that you get 401. Sign in again to get a new o
 
 | What you see | What to do |
 |---|---|
-| "The user login isn't configured yet" or "The admin login isn't configured yet" | Fill in the issuer, client ID and secret of that login in `.env`, then run `docker compose up -d`. |
-| Okta says that the `redirect_uri` is wrong | In the application, compare **Sign-in redirect URIs** with the callback address in the first table. Every character must match. |
-| "Okta didn't complete the sign-in" | Okta refused the person. Open **Reports > System Log** in Okta for the reason. `no_matching_policy` means that the access policy or its rule is missing, inactive or for another application (steps 6 and 7). Otherwise check that the person is assigned to the application. |
-| "Okta didn't accept the sign-in" | The client secret in `.env` doesn't belong to the client ID. Copy both again from the same application. |
+| "The user login isn't configured yet" or "The admin login isn't configured yet" | Fill in `OKTA_ISSUER`, `OKTA_CLIENT_ID` and `OKTA_CLIENT_SECRET` in `.env`, then run `docker compose up -d`. |
+| Okta says that the `redirect_uri` is wrong | In the application, compare **Sign-in redirect URIs** with the two callback addresses at the top of this guide. Every character must match. |
+| "Okta didn't complete the sign-in" | Okta refused the person. Open **Reports > System Log** in Okta for the reason. At the administrator login this is correct for everyone outside `blog-admins`. If you are an administrator, check your membership (step 2), the scope `blog.admin` (step 6) and the first rule (step 7). At the user login, check the second rule, and that the person is assigned to the application. |
+| "Okta didn't accept the sign-in" | The client secret in `.env` is wrong. Copy the client ID and the secret again. |
 | "The sign-in couldn't be verified" | The issuer and audience must come from the same authorization server. Also check that your computer's clock is right. |
-| "This area is for blog administrators only" | The `groups` claim is missing from the token (step 7), or you aren't in `blog-admins` (step 2). |
+| "This area is for blog administrators only" | The `groups` claim is missing from the token (step 6), or you aren't in `blog-admins` (step 2). |
 | "This sign-in is no longer valid" | It took longer than 10 minutes, or the page was reloaded. Start again at the login address. |
 | "Okta can't be reached right now" | Check your internet connection and the issuer address in `.env`. |
 | 401 with a new token | The token was copied incompletely or with its quotation marks, or it belongs to the other login. |
-| The app doesn't start and names `CLIENT_ID` | Both logins have the same client ID. Each needs its own application. |
 
-## Only one authorization server
+## If you can't add an authorization server
 
-Use this section only if Okta doesn't let you add authorization servers. Both logins then share the server named `default`.
+Use the server named `default`, which already exists.
 
-This is weaker. Only the client ID and the administrator group keep the logins apart, and no longer the issuer, the signing key and the audience.
-
-1. Skip creating the two servers in steps 6 and 7. Open **Security > API > default** instead.
-2. Add both policies with their rules from steps 6 and 7 to this server. Move both above any other policy, because Okta uses the first one that matches.
-3. Add the `groups` claim from step 7 to this server.
-4. In step 8, use these values. The issuer and audience are on the server's **Settings** tab.
-
-   ```bash
-   OKTA_USER_ISSUER=https://your-org.okta.com/oauth2/default
-   OKTA_ADMIN_ISSUER=https://your-org.okta.com/oauth2/default
-   OKTA_USER_AUDIENCE=api://default
-   OKTA_ADMIN_AUDIENCE=api://default
-   OKTA_ALLOW_SHARED_ISSUER=true
-   ```
-
-5. Continue with step 9.
+1. Skip step 5. Open **Security > API > default** instead, and do steps 6 and 7 there.
+2. On **Access Policies**, deactivate the policy that was already there. It gives every scope to everyone, `blog.admin` included.
+3. In step 8, copy the issuer and the audience from the **Settings** tab of this server. The issuer ends with `/oauth2/default`, and the audience is usually `api://default`.
 
 ## When the blog gets a public address
 
 1. Set `BASE_URL` in `.env` to the public address, such as `https://blog.example.com`.
-2. In both applications, add the callback with that address to **Sign-in redirect URIs**, for example `https://blog.example.com/auth/user/callback`.
+2. In the application, add both callbacks with that address to **Sign-in redirect URIs**, for example `https://blog.example.com/auth/user/callback` and `https://blog.example.com/auth/admin/callback`.
 3. Run `docker compose up -d`.
 
 ## Okta's own documentation

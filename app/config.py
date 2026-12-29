@@ -34,45 +34,25 @@ class Settings(BaseSettings):
     redis_port: int = 6379
     redis_password: SecretStr = SecretStr("")
 
-    okta_user_issuer: str = ""
-    okta_user_audience: str = "api://blog-user"
-    okta_user_client_id: str = ""
-    okta_user_client_secret: SecretStr = SecretStr("")
-
-    okta_admin_issuer: str = ""
-    okta_admin_audience: str = "api://blog-admin"
-    okta_admin_client_id: str = ""
-    okta_admin_client_secret: SecretStr = SecretStr("")
+    # One Okta application and one authorization server serve both logins.
+    okta_issuer: str = ""
+    okta_audience: str = "api://blog"
+    okta_client_id: str = ""
+    okta_client_secret: SecretStr = SecretStr("")
     okta_admin_group: str = Field(default="blog-admins", min_length=1)
-    okta_allow_shared_issuer: bool = False
 
     chat_enabled: bool = False
 
     @model_validator(mode="after")
-    def checkSettings(self) -> "Settings":
-        """Tidy the addresses and make sure that the two logins are separate.
+    def tidyAddresses(self) -> "Settings":
+        """Remove the slash at the end of each address.
 
         Returns:
             The validated settings.
-
-        Raises:
-            ValueError: If both logins use one client, or share an issuer
-                without the explicit opt-in.
         """
         self.base_url = self.base_url.rstrip("/")
         self.allowed_origins = [origin.rstrip("/") for origin in self.allowed_origins]
-        self.okta_user_issuer = self.okta_user_issuer.rstrip("/")
-        self.okta_admin_issuer = self.okta_admin_issuer.rstrip("/")
-
-        if self.okta_user_client_id != "" and self.okta_user_client_id == self.okta_admin_client_id:
-            raise ValueError("OKTA_USER_CLIENT_ID and OKTA_ADMIN_CLIENT_ID must be different")
-
-        sharesIssuer = self.okta_user_issuer != "" and self.okta_user_issuer == self.okta_admin_issuer
-        if sharesIssuer and not self.okta_allow_shared_issuer:
-            raise ValueError(
-                "OKTA_USER_ISSUER and OKTA_ADMIN_ISSUER must be different. "
-                "Set OKTA_ALLOW_SHARED_ISSUER=true only if your Okta plan has a single authorization server."
-            )
+        self.okta_issuer = self.okta_issuer.rstrip("/")
         return self
 
     def buildDatabaseUrl(self) -> URL:

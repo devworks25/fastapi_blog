@@ -55,7 +55,7 @@ async def testAdminApiRejectsAnonymous(client: AsyncClient, method: str, path: s
 
 @pytest.mark.parametrize(("method", "path"), ADMIN_OPERATIONS)
 async def testAdminApiRequiresGroup(client: AsyncClient, okta: FakeOkta, method: str, path: str) -> None:
-    """An admin-server token without the admin group gets 403."""
+    """A token with the admin scope but without the admin group gets 403."""
     token = okta.createAccessToken(loadAdminLogin(), groups=["Everyone"])
     assert (
         await client.request(method, path, headers={"Authorization": f"Bearer {token}"})
@@ -65,6 +65,14 @@ async def testAdminApiRequiresGroup(client: AsyncClient, okta: FakeOkta, method:
 async def testUserApiRejectsAdminToken(client: AsyncClient, adminHeaders: dict[str, str]) -> None:
     """The separation also holds in the other direction."""
     assert (await client.get("/api/v1/me", headers=adminHeaders)).status_code == 401
+
+
+async def testAdminNeedsTheAdminLogin(client: AsyncClient, okta: FakeOkta) -> None:
+    """An administrator's token from the user login doesn't open the admin area."""
+    token = okta.createAccessToken(loadUserLogin(), groups=["Everyone", "blog-admins"])
+    headers = {"Authorization": f"Bearer {token}"}
+    assert (await client.get("/api/v1/admin/me", headers=headers)).status_code == 401
+    assert (await client.get("/api/v1/me", headers=headers)).status_code == 200
 
 
 async def testValidTokensAreAccepted(
@@ -78,15 +86,19 @@ async def testValidTokensAreAccepted(
 @pytest.mark.parametrize(
     "changes",
     [
-        {"iss": "https://okta.test/oauth2/users"},
-        {"aud": "api://blog-user"},
-        {"cid": "user-client"},
+        {"iss": "https://okta.test/oauth2/other"},
+        {"aud": "api://other"},
+        {"cid": "other-client"},
         {"exp": 1},
         {"exp": None},
         {"cid": None},
         {"uid": None},
         {"iat": int(time.time()) + 3600},
-        {"signingIssuer": "https://okta.test/oauth2/users"},
+        {"signingIssuer": "https://okta.test/oauth2/other"},
+        {"scp": None},
+        {"scp": ["openid", "profile", "email"]},
+        {"scp": "blog.admin"},
+        {"scp": ["blog.admins"]},
     ],
 )
 async def testAdminApiRejectsAlteredTokens(client: AsyncClient, okta: FakeOkta, changes: dict) -> None:
@@ -117,11 +129,12 @@ async def testOtherAlgorithmsAreRejected(client: AsyncClient) -> None:
         "sub": "x",
         "iat": 1,
         "exp": 9999999999,
+        "scp": ["blog.admin"],
         "groups": ["blog-admins"],
     }
     for token in (
         jwt.encode(claims, None, algorithm="none"),
-        jwt.encode(claims, "a" * 32, algorithm="HS256", headers={"kid": "key-admin"}),
+        jwt.encode(claims, "a" * 32, algorithm="HS256", headers={"kid": "blog-key"}),
         "not-a-token",
     ):
         assert (

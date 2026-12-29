@@ -25,7 +25,7 @@ Migrations never run by themselves, so an update can't change your data before y
 
 ## 2. Connect Okta
 
-Follow [Okta setup, step by step](okta-setup.md). One Okta account holds both logins. The guide starts with creating that account and ends with both logins working.
+Follow [Okta setup, step by step](okta-setup.md). You need one Okta account with one application, which serves both logins. The guide starts with creating the account and ends with both logins working.
 
 ## 3. Environment variables
 
@@ -44,18 +44,13 @@ Follow [Okta setup, step by step](okta-setup.md). One Okta account holds both lo
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `OKTA_USER_ISSUER` | Empty | Issuer URI of the Blog Users server |
-| `OKTA_USER_AUDIENCE` | `api://blog-user` | Audience of the Blog Users server |
-| `OKTA_USER_CLIENT_ID` | Empty | Client ID of Blog Web |
-| `OKTA_USER_CLIENT_SECRET` | Empty | Client secret of Blog Web |
-| `OKTA_ADMIN_ISSUER` | Empty | Issuer URI of the Blog Admins server |
-| `OKTA_ADMIN_AUDIENCE` | `api://blog-admin` | Audience of the Blog Admins server |
-| `OKTA_ADMIN_CLIENT_ID` | Empty | Client ID of Blog Admin |
-| `OKTA_ADMIN_CLIENT_SECRET` | Empty | Client secret of Blog Admin |
+| `OKTA_ISSUER` | Empty | Issuer address of the authorization server |
+| `OKTA_AUDIENCE` | `api://blog` | Audience of the authorization server |
+| `OKTA_CLIENT_ID` | Empty | Client ID of the application |
+| `OKTA_CLIENT_SECRET` | Empty | Client secret of the application |
 | `OKTA_ADMIN_GROUP` | `blog-admins` | Group that every administrator must be in |
-| `OKTA_ALLOW_SHARED_ISSUER` | `false` | Allows one server for both logins |
 
-A login with empty values is switched off, and its endpoints answer 503. The app refuses to start if both logins use the same client ID, or share an issuer without the last setting.
+While these values are empty, signing in is switched off, and the endpoints that need it answer 503.
 
 ### Database, Redis and pgAdmin
 
@@ -152,11 +147,11 @@ The API keeps no session, so there is no sign-out endpoint. A token works until 
 The React app signs people in with Okta itself and sends the token to this API.
 
 1. Set `ALLOWED_ORIGINS` to a list with the address of the React app, such as `["http://localhost:3000"]`. Browsers block its requests otherwise.
-2. In Okta, create two applications of the type **Single-Page Application**, one for users and one for administrators. Add each one to the access policy of its own authorization server. If the browser blocks the app's calls to Okta, add its address under **Security > API > Trusted Origins** with the type **CORS**.
-3. Put their client IDs in `OKTA_USER_CLIENT_ID` and `OKTA_ADMIN_CLIENT_ID`, and leave both client secrets empty. A browser app can't keep a secret.
-4. In the React app, sign in with the authorization code flow with PKCE, for example with Okta's React library. Use `prompt=login` for administrators, so that they always enter their password.
+2. In Okta, create one application of the type **Single-Page Application** and add it to the access policy of the authorization server. If the browser blocks the app's calls to Okta, add its address under **Security > API > Trusted Origins** with the type **CORS**.
+3. Put its client ID in `OKTA_CLIENT_ID` and leave `OKTA_CLIENT_SECRET` empty. A browser app can't keep a secret.
+4. In the React app, sign in with the authorization code flow with PKCE, for example with Okta's React library. Ask for the scopes `openid profile email`. For administrators, add the scope `blog.admin` and `prompt=login`, so that they always enter their password.
 
-The API checks signature, issuer, audience, client, expiry and admin group of these tokens as before. That an administrator signed in within the last five minutes is only checked by the built-in sign-in, so step 4 matters. Because each login accepts one client ID, the built-in sign-in addresses under `/auth` stop working once the React app takes over.
+The API checks signature, issuer, audience, client, expiry, scope and admin group of these tokens as before. That an administrator signed in within the last five minutes is only checked by the built-in sign-in, so step 4 matters. Because the API accepts one client ID, the built-in sign-in addresses under `/auth` stop working once the React app takes over.
 
 Post and comment text comes back exactly as it was written. If the React app shows it as Markdown or HTML, it must clean it first, for example with DOMPurify, so that nobody can place a script in a comment.
 
@@ -177,7 +172,7 @@ The tests create databases named `fastapi_blog_test_...`, so the database user n
 
 ## Before you publish the blog
 
-- Set `BASE_URL` to the public `https://` address, and add that address to both Okta applications.
+- Set `BASE_URL` to the public `https://` address, and add both callbacks with that address to the Okta application.
 - Serve the app through a web server that handles HTTPS. The ports in `docker-compose.yml` are open to your own computer only.
 - Remove `--reload` and the two source folders under `volumes` in the `fastapi` service.
 - Back up the database and the `media` volume regularly.

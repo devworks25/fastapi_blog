@@ -4,13 +4,13 @@ sequenceDiagram
     participant browser as Browser
     participant app as FastAPI app
     participant redis as Redis
-    participant okta as Okta Blog Users server
+    participant okta as Okta
     participant database as PostgreSQL
     person->>browser: Open /auth/user/login
     browser->>app: GET /auth/user/login
     app->>redis: Save state, nonce and PKCE verifier for 10 minutes
     app-->>browser: Redirect to Okta and set the one-time state cookie
-    browser->>okta: Authorization request with the Blog Web client
+    browser->>okta: Authorization request without the admin scope
     okta->>person: Sign-in page, unless already signed in
     person->>okta: Sign in
     okta-->>browser: Redirect to /auth/user/callback with a code
@@ -22,7 +22,7 @@ sequenceDiagram
         app->>okta: Exchange the code with client secret and PKCE verifier
         okta-->>app: Access token and ID token
         app->>okta: Fetch public signing keys when not cached
-        app->>app: Check signature, issuer, audience, client, expiry and nonce
+        app->>app: Check signature, issuer, audience, client, scope, expiry and nonce
         app->>okta: Fetch name and email
             app->>database: Create or update the user account
             app-->>browser: JSON with the access token for the user endpoints

@@ -10,7 +10,7 @@ flowchart LR
             userLogin["User sign-in<br/>/auth/user"]
             adminLogin["Admin sign-in<br/>/auth/admin"]
             userCheck{{"User token check"}}
-            adminCheck{{"Admin token and<br/>group check"}}
+            adminCheck{{"Admin scope and<br/>group check"}}
             rules["Blog rules and<br/>data access"]
         end
         postgres[("PostgreSQL<br/>posts, accounts, comments")]
@@ -19,8 +19,7 @@ flowchart LR
         pgadmin["pgAdmin"]
     end
     subgraph okta["One Okta account"]
-        userOkta["Blog Users server<br/>and Blog Web client"]
-        adminOkta["Blog Admins server<br/>and Blog Admin client"]
+        oktaApp["FastAPI Blog application<br/>and Blog authorization server"]
     end
     reader --> publicApi
     user --> userLogin
@@ -32,12 +31,12 @@ flowchart LR
     publicApi --> rules
     userCheck --> rules
     adminCheck --> rules
-    userLogin --> userOkta
-    adminLogin --> adminOkta
+    userLogin --> oktaApp
+    adminLogin --> oktaApp
     userLogin --> redis
     adminLogin --> redis
-    userCheck -.->|"signing keys"| userOkta
-    adminCheck -.->|"signing keys"| adminOkta
+    userCheck -.->|"signing keys"| oktaApp
+    adminCheck -.->|"signing keys"| oktaApp
     rules --> postgres
     rules --> media
     pgadmin --> postgres

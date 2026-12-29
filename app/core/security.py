@@ -8,7 +8,7 @@ from typing import Any
 import jwt
 
 from app.auth.okta_client import OktaClient
-from app.auth.okta_logins import OktaLogin
+from app.auth.okta_logins import ADMIN_SCOPE, OktaLogin
 from app.exceptions import (
     NotAllowedError,
     NotAuthenticatedError,
@@ -141,11 +141,18 @@ async def verifyAccessToken(oktaLogin: OktaLogin, accessToken: str) -> VerifiedP
         NotAllowedError: If the token is valid but the admin group is missing.
         ServiceUnavailableError: If this login isn't configured or Okta is unreachable.
     """
-    requiredClaims = ["exp", "iat", "iss", "aud", "sub", "cid", "uid"]
+    requiredClaims = ["exp", "iat", "iss", "aud", "sub", "cid", "uid", "scp"]
     claims = await decodeToken(oktaLogin, accessToken, oktaLogin.audience, requiredClaims)
 
     # "cid" is the client ID of the Okta application that asked for the token.
     if claims["cid"] != oktaLogin.clientId:
+        raise NotAuthenticatedError(INVALID_TOKEN_MESSAGE)
+
+    # "scp" lists the scopes. Only tokens of the administrator login have the admin scope,
+    # so a token never works in the area of the other login.
+    isAdminToken = isinstance(claims["scp"], list) and ADMIN_SCOPE in claims["scp"]
+    isAdminLogin = oktaLogin.role == AccountRole.admin
+    if isAdminToken != isAdminLogin:
         raise NotAuthenticatedError(INVALID_TOKEN_MESSAGE)
 
     if oktaLogin.requiredGroup is not None:

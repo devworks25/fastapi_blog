@@ -1,6 +1,6 @@
 # FastAPI Blog
 
-The API of a blog, built with FastAPI and PostgreSQL. Anyone can read posts, signed-in users comment, and administrators write and moderate. Users and administrators sign in through two separate logins in one Okta account. There is no user interface in this project. A separate frontend, such as a React app, can use the API.
+The API of a blog, built with FastAPI and PostgreSQL. Anyone can read posts, signed-in users comment, and administrators write and moderate. Users and administrators sign in through two separate logins, which share one Okta application. There is no user interface in this project. A separate frontend, such as a React app, can use the API.
 
 ## Start it
 

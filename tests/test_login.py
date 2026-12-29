@@ -11,7 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.okta_logins import loadAdminLogin, loadUserLogin
 from app.auth.sign_in import SignInService
-from app.config import Settings
 from app.core.security import verifyAccessToken
 from app.exceptions import ServiceUnavailableError
 from tests.fake_okta import FakeOkta
@@ -67,14 +66,17 @@ async def testSignInLeavesNoCookie(client: AsyncClient, okta: FakeOkta) -> None:
     assert (await client.get("/api/v1/me")).status_code == 401
 
 
-async def testLoginsUseTheirOwnOktaConfiguration(client: AsyncClient) -> None:
-    """Issuer, client and callback differ, and admins must sign in afresh."""
-    for oktaLogin, prompt in ((loadUserLogin(), None), (loadAdminLogin(), ["login"])):
+async def testLoginsAskOktaForDifferentAccess(client: AsyncClient) -> None:
+    """Only the admin login asks for the admin scope and a fresh sign-in."""
+    userCase = (loadUserLogin(), "openid profile email", None)
+    adminCase = (loadAdminLogin(), "openid profile email blog.admin", ["login"])
+    for oktaLogin, scopes, prompt in (userCase, adminCase):
         address = (await client.get(f"/auth/{oktaLogin.role.value}/login")).headers["location"]
         query = parse_qs(urlsplit(address).query)
         assert address.startswith(f"{oktaLogin.issuer}/v1/authorize?")
         assert query["client_id"] == [oktaLogin.clientId]
         assert query["redirect_uri"] == [oktaLogin.callbackUrl]
+        assert query["scope"] == [scopes]
         assert query["code_challenge_method"] == ["S256"]
         assert query.get("prompt") == prompt
 
@@ -116,7 +118,7 @@ async def testCallbackNeedsSameBrowser(client: AsyncClient, okta: FakeOkta) -> N
 
 
 @pytest.mark.parametrize(
-    "changes", [{"nonce": "other"}, {"aud": "admin-client"}, {"exp": 1}, {"sub": "someone-else"}]
+    "changes", [{"nonce": "other"}, {"aud": "other-client"}, {"exp": 1}, {"sub": "someone-else"}]
 )
 async def testInvalidIdTokensAreRejected(client: AsyncClient, okta: FakeOkta, changes: dict) -> None:
     """The ID token must match this sign-in and this person."""
@@ -133,20 +135,6 @@ async def testRefusedLoginIsExplained(client: AsyncClient) -> None:
     response = await client.get("/auth/user/callback", params={"state": state, "error": "access_denied"})
     assert response.status_code == 400
     assert "Okta didn't complete the sign-in" in response.json()["error"]["message"]
-
-
-def testClientsMustDiffer() -> None:
-    """The app refuses to start when both logins share a client."""
-    with pytest.raises(ValueError, match="CLIENT_ID"):
-        Settings(okta_user_client_id="same", okta_admin_client_id="same")
-
-
-def testSharedIssuerNeedsOptIn() -> None:
-    """The app refuses a shared issuer unless it is explicitly allowed."""
-    shared = {"okta_user_issuer": "https://okta.test/x", "okta_admin_issuer": "https://okta.test/x/"}
-    with pytest.raises(ValueError, match="OKTA_ALLOW_SHARED_ISSUER"):
-        Settings(**shared)
-    assert Settings(**shared, okta_allow_shared_issuer=True)
 
 
 async def testTokensWorkWithoutClientSecret(okta: FakeOkta) -> None:
