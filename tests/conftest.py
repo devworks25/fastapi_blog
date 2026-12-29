@@ -34,11 +34,10 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
-from app.auth import oktaClient, sessions, tokens  # noqa: E402
-from app.auth.realms import loadAdminRealm, loadUserRealm  # noqa: E402
-from app.core import connections  # noqa: E402
-from app.core.config import PROJECT_ROOT, loadSettings  # noqa: E402
-from app.db.database import openEngine  # noqa: E402
+from app.auth import oktaClient, signIn, tokens  # noqa: E402
+from app.auth.oktaLogins import loadAdminLogin, loadUserLogin  # noqa: E402
+from app.config import PROJECT_ROOT, loadSettings  # noqa: E402
+from app.database import openEngine, openRedis  # noqa: E402
 from app.main import app  # noqa: E402
 from tests.fakeOkta import FakeOkta  # noqa: E402
 
@@ -84,14 +83,16 @@ def database(migratedDatabase: None) -> Iterator[Session]:
         A database session.
     """
     with openEngine().begin() as connection:
-        connection.execute(text("TRUNCATE accounts, posts, tags, post_tags, comments RESTART IDENTITY CASCADE"))
+        connection.execute(
+            text("TRUNCATE accounts, posts, tags, post_tags, comments RESTART IDENTITY CASCADE")
+        )
     with Session(openEngine(), expire_on_commit=False) as session:
         yield session
 
 
 @pytest.fixture
 def okta(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeOkta]:
-    """Replace Okta and give sessions their own Redis database.
+    """Replace Okta and give sign-ins their own Redis database.
 
     Args:
         monkeypatch: Pytest's patching helper.
@@ -99,9 +100,9 @@ def okta(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeOkta]:
     Yields:
         The fake Okta.
     """
-    fake = FakeOkta((loadUserRealm(), loadAdminRealm()))
+    fake = FakeOkta((loadUserLogin(), loadAdminLogin()))
     client = httpx.Client(transport=httpx.MockTransport(fake.handleRequest))
-    store = connections.openRedis()
+    store = openRedis()
     options = {**store.connection_pool.connection_kwargs, "db": TEST_REDIS_DATABASE}
     testStore = redis.Redis(connection_pool=redis.ConnectionPool(**options))
     for key in testStore.scan_iter("blog:*"):
@@ -123,10 +124,9 @@ def okta(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeOkta]:
         """
         return testStore
 
-    monkeypatch.setattr(tokens, "openHttpClient", openFakeClient)
     monkeypatch.setattr(oktaClient, "openHttpClient", openFakeClient)
-    monkeypatch.setattr(sessions, "openRedis", openTestRedis)
-    monkeypatch.setattr(tokens.tokenVerifier, "keyStore", tokens.SigningKeyStore())
+    monkeypatch.setattr(signIn, "openRedis", openTestRedis)
+    monkeypatch.setattr(tokens, "signingKeyCache", tokens.SigningKeyCache())
     yield fake
     testStore.close()
 
@@ -156,7 +156,7 @@ def userHeaders(okta: FakeOkta) -> dict[str, str]:
     Returns:
         The header.
     """
-    return {"Authorization": f"Bearer {okta.createAccessToken(loadUserRealm())}"}
+    return {"Authorization": f"Bearer {okta.createAccessToken(loadUserLogin())}"}
 
 
 @pytest.fixture
@@ -169,7 +169,7 @@ def adminHeaders(okta: FakeOkta) -> dict[str, str]:
     Returns:
         The header.
     """
-    return {"Authorization": f"Bearer {okta.createAccessToken(loadAdminRealm(), 'adm1')}"}
+    return {"Authorization": f"Bearer {okta.createAccessToken(loadAdminLogin(), 'adm1')}"}
 
 
 @pytest.fixture

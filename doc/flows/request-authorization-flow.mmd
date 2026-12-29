@@ -1,16 +1,12 @@
 flowchart TD
-    request(["Request to a protected address"]) --> kind{"Page or API?"}
-    kind -->|"Page"| cookie{"Session cookie for this login?"}
-    kind -->|"API"| bearer{"Bearer token?"}
-    cookie -->|"No"| signin["Redirect to that login"]
-    cookie -->|"Yes"| token["Load the access token from Redis"]
+    request(["Request to a protected endpoint"]) --> bearer{"Bearer token sent?"}
     bearer -->|"No"| unauthorized["401"]
-    token --> verify{"Signature, issuer, audience,<br/>client and expiry valid<br/>for this login?"}
-    bearer -->|"Yes"| verify
-    verify -->|"No, API"| unauthorized
-    verify -->|"No, page"| signin
-    verify -->|"Yes"| area{"Admin address?"}
-    area -->|"No"| allowed(["Allowed"])
-    area -->|"Yes"| group{"In the blog-admins group?"}
-    group -->|"No"| forbidden["403"]
+    bearer -->|"Yes"| area{"Which endpoint?"}
+    area -->|"Blog user"| userCheck{"Signed by Blog Users,<br/>for its audience and<br/>client, not expired?"}
+    area -->|"Admin"| adminCheck{"Signed by Blog Admins,<br/>for its audience and<br/>client, not expired?"}
+    userCheck -->|"No"| unauthorized
+    adminCheck -->|"No"| unauthorized
+    userCheck -->|"Yes"| allowed(["Allowed"])
+    adminCheck -->|"Yes"| group{"In the blog-admins group?"}
     group -->|"Yes"| allowed
+    group -->|"No"| forbidden["403"]

@@ -1,6 +1,28 @@
 classDiagram
     direction TB
-    class OktaRealm {
+    class access {
+        <<module>>
+        +requireUser() Account
+        +requireAdmin() Account
+    }
+    class signIn {
+        <<module>>
+        +startSignIn(oktaLogin) RedirectResponse
+        +finishSignIn(oktaLogin, request, ...) JSONResponse
+    }
+    class tokens {
+        <<module>>
+        +verifyAccessToken(oktaLogin, accessToken) VerifiedPerson
+        +verifyIdToken(oktaLogin, idToken, expectedNonce) str
+    }
+    class oktaClient {
+        <<module>>
+        +buildSignInUrl(oktaLogin, ...) str
+        +exchangeCodeForTokens(oktaLogin, ...) OktaTokens
+        +fetchProfile(oktaLogin, ...) OktaProfile
+        +downloadSigningKeys(oktaLogin) dict
+    }
+    class OktaLogin {
         <<dataclass>>
         +AccountRole role
         +str issuer
@@ -8,67 +30,49 @@ classDiagram
         +str clientId
         +str clientSecret
         +str callbackUrl
-        +str sessionCookie
-        +str sessionCookiePath
         +str requiredGroup
-        +bool requiresFreshLogin
-        +isConfigured() bool
-        +endpointUrl(name) str
+        +bool requiresFreshSignIn
+        +canCheckTokens() bool
+        +canStartSignIn() bool
+        +buildEndpointUrl(endpointName) str
     }
-    class SigningKeyStore {
-        +fetchSigningKey(realm, keyId) PyJWK
+    class SigningKeyCache {
+        +dict keysByIssuer
+        +dict downloadTimes
+        +findKey(oktaLogin, keyId) PyJWK
+        +needsDownload(issuer, keyId) bool
     }
-    class TokenVerifier {
-        +verifyAccessToken(realm, token) Identity
-        +verifyIdToken(realm, token, nonce) dict
-    }
-    class OktaClient {
-        +buildAuthorizationUrl(realm, attempt) str
-        +exchangeCode(realm, code, codeVerifier) TokenSet
-        +fetchProfile(realm, accessToken, oktaUserId) dict
-        +buildLogoutUrl(realm, idToken, returnUrl) str
-    }
-    class SessionStore {
-        +saveLoginAttempt(attempt) None
-        +consumeLoginAttempt(role, state) LoginAttempt
-        +createSession(role, tokens, lifetime) LoginSession
-        +fetchSession(role, sessionId) LoginSession
-        +deleteSession(role, sessionId) None
-    }
-    class Identity {
+    class VerifiedPerson {
         <<dataclass>>
         +AccountRole role
         +str issuer
         +str oktaUserId
         +str username
-        +tuple groups
-        +int expiresAt
+        +int tokenExpiresAt
     }
     class LoginAttempt {
         <<dataclass>>
-        +AccountRole role
         +str state
         +str nonce
         +str codeVerifier
-        +str returnPath
     }
-    class LoginSession {
-        <<dataclass>>
-        +str sessionId
-        +str accessToken
-        +str idToken
-        +str csrfToken
-    }
-    class TokenSet {
+    class OktaTokens {
         <<dataclass>>
         +str accessToken
         +str idToken
     }
-    TokenVerifier --> SigningKeyStore : gets public keys from
-    TokenVerifier ..> OktaRealm : checks against
-    TokenVerifier ..> Identity : returns
-    OktaClient ..> OktaRealm : uses
-    OktaClient ..> LoginAttempt : reads
-    OktaClient ..> TokenSet : returns
-    SessionStore ..> LoginAttempt : stores once
-    SessionStore ..> LoginSession : stores
+    class OktaProfile {
+        <<dataclass>>
+        +str name
+        +str email
+    }
+    access ..> tokens : checks with
+    signIn ..> tokens : checks with
+    signIn ..> oktaClient : calls
+    signIn ..> LoginAttempt : saves and takes
+    tokens ..> SigningKeyCache : gets keys from
+    tokens ..> VerifiedPerson : returns
+    tokens ..> OktaLogin : compares with
+    SigningKeyCache ..> oktaClient : downloads with
+    oktaClient ..> OktaTokens : returns
+    oktaClient ..> OktaProfile : returns

@@ -13,10 +13,11 @@ pytest.importorskip("langchain_chroma", reason="Install requirements-chat.txt to
 from langchain_core.embeddings import DeterministicFakeEmbedding  # noqa: E402
 from langchain_core.messages import AIMessage  # noqa: E402
 
-from app.auth.realms import loadUserRealm  # noqa: E402
-from app.chat import assistant, ingestion, routes, vectorStore  # noqa: E402
+from app.auth.oktaLogins import loadUserLogin  # noqa: E402
+from app.chat import assistant, faqDocuments  # noqa: E402
+from app.errors import registerErrorHandlers  # noqa: E402
 from app.main import app  # noqa: E402
-from app.web.errorHandlers import registerErrorHandlers  # noqa: E402
+from app.routes import chatRoutes  # noqa: E402
 from tests.fakeOkta import FakeOkta  # noqa: E402
 
 
@@ -38,7 +39,10 @@ class EchoAgent:
 
 @pytest.fixture
 def chatClient(
-    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory, database: Session, okta: FakeOkta
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path_factory: pytest.TempPathFactory,
+    database: Session,
+    okta: FakeOkta,
 ) -> Iterator[TestClient]:
     """Start the chat routes with a temporary index and stand-ins for paid services.
 
@@ -52,10 +56,10 @@ def chatClient(
         A test client.
     """
     folder = tmp_path_factory.mktemp("chroma")
-    monkeypatch.setattr(vectorStore, "CHROMA_DIR", folder)
-    monkeypatch.setattr(vectorStore, "MANIFEST_PATH", folder / "index_manifest.json")
-    monkeypatch.setattr(vectorStore, "MAX_DISTANCE", 1_000_000)
-    monkeypatch.setattr(ingestion, "DATA_DIR", ingestion.DATA_ROOT / "collections" / "return_test")
+    monkeypatch.setattr(faqDocuments, "CHROMA_DIR", folder)
+    monkeypatch.setattr(faqDocuments, "MANIFEST_PATH", folder / "index_manifest.json")
+    monkeypatch.setattr(faqDocuments, "MAX_DISTANCE", 1_000_000)
+    monkeypatch.setattr(faqDocuments, "DATA_DIR", faqDocuments.DATA_ROOT / "collections" / "return_test")
     agent = EchoAgent()
 
     def createEmbeddings(model: str) -> DeterministicFakeEmbedding:
@@ -77,15 +81,15 @@ def chatClient(
         """
         return agent
 
-    monkeypatch.setattr(vectorStore, "OpenAIEmbeddings", createEmbeddings)
+    monkeypatch.setattr(faqDocuments, "OpenAIEmbeddings", createEmbeddings)
     monkeypatch.setattr(assistant, "buildAgent", openAgent)
-    vectorStore.openVectorStore.cache_clear()
+    faqDocuments.openVectorStore.cache_clear()
     application = FastAPI()
     registerErrorHandlers(application)
-    application.include_router(routes.router)
+    application.include_router(chatRoutes.router)
     with TestClient(application) as client:
         yield client
-    vectorStore.openVectorStore.cache_clear()
+    faqDocuments.openVectorStore.cache_clear()
 
 
 def testChatIsOffByDefault() -> None:
@@ -105,23 +109,32 @@ def testConversationsArePrivate(chatClient: TestClient, okta: FakeOkta, userHead
     assert first["answer"] == "Read 3 messages"
     assert first["sources"] == [{"filename": "test_policy.txt", "page": None}]
     followUp = {"question": "And receipts?", "session_id": first["session_id"]}
-    assert chatClient.post("/api/v1/chat", json=followUp, headers=userHeaders).json()["answer"] == "Read 5 messages"
+    assert (
+        chatClient.post("/api/v1/chat", json=followUp, headers=userHeaders).json()["answer"]
+        == "Read 5 messages"
+    )
 
-    otherToken = okta.createAccessToken(loadUserRealm(), "00u2")
+    otherToken = okta.createAccessToken(loadUserLogin(), "00u2")
     otherHeaders = {"Authorization": f"Bearer {otherToken}"}
-    assert chatClient.post("/api/v1/chat", json=followUp, headers=otherHeaders).json()["answer"] == "Read 3 messages"
+    assert (
+        chatClient.post("/api/v1/chat", json=followUp, headers=otherHeaders).json()["answer"]
+        == "Read 3 messages"
+    )
 
     for headers in (userHeaders, otherHeaders):
         ending = {"session_id": first["session_id"]}
         assert chatClient.post("/api/v1/chat/end", json=ending, headers=headers).status_code == 204
-    assert chatClient.post("/api/v1/chat", json=followUp, headers=userHeaders).json()["answer"] == "Read 3 messages"
+    assert (
+        chatClient.post("/api/v1/chat", json=followUp, headers=userHeaders).json()["answer"]
+        == "Read 3 messages"
+    )
     chatClient.post("/api/v1/chat/end", json=ending, headers=userHeaders)
 
 
 def testSamplePdfsAreReadable(monkeypatch: pytest.MonkeyPatch) -> None:
     """The default collection's PDF files can be split into pieces."""
-    monkeypatch.setattr(ingestion, "DATA_DIR", ingestion.DATA_ROOT)
-    sources = {assistant.describeSource(chunk)["filename"] for chunk in ingestion.loadChunks()}
+    monkeypatch.setattr(faqDocuments, "DATA_DIR", faqDocuments.DATA_ROOT)
+    sources = {assistant.describeSource(chunk)["filename"] for chunk in faqDocuments.loadChunks()}
     assert sources == {"faq.pdf", "payment_policy.pdf", "shipping_policy.pdf"}
 
 

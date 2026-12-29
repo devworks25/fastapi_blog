@@ -1,15 +1,12 @@
 flowchart TD
-    start(["Admin opens the editor"]) --> write["Write title, content, tags and cover image"]
-    write --> preview["Preview the page"]
-    preview --> save{"Save or publish?"}
-    save -->|"Save draft"| valid1{"Input valid?"}
-    save -->|"Publish"| valid2{"Input valid?"}
-    valid1 -->|"No"| write
-    valid2 -->|"No"| write
-    valid1 -->|"Yes"| draft["Status: draft<br/>Visible to admins only"]
-    valid2 -->|"Yes"| published["Status: published<br/>First publish date is set once"]
-    draft -->|"Edit"| write
-    draft -->|"Publish"| published
-    published -->|"Edit"| write
-    published -->|"Unpublish"| draft
-    published --> readers(["Readers see it in lists, search and API"])
+    start(["Admin sends a new post"]) --> create{"Input valid and<br/>address free?"}
+    create -->|"No"| problem["409 or 422 with the reason"]
+    create -->|"Yes, publish is false"| draft["Status: draft<br/>Visible to admins only"]
+    create -->|"Yes, publish is true"| published["Status: published<br/>First publish date is set once"]
+    draft -->|"PUT: edit"| draft
+    draft -->|"POST: publish"| published
+    published -->|"PUT: edit"| published
+    published -->|"POST: unpublish"| draft
+    draft -->|"DELETE"| deleted(["Deleted permanently"])
+    published -->|"DELETE"| deleted
+    published --> readers(["Readers see it in lists and search"])

@@ -1,22 +1,25 @@
 """Rules for reading, writing and publishing posts."""
 
+import re
+import unicodedata
 from datetime import UTC, datetime
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..core.errors import ConflictError, InvalidInputError, NotFoundError
-from ..db.models import Account, Post, PostStatus, Tag
-from ..repositories import postRepository
-from .schemas import PageOf, PostInput
-from .textService import createSlug
+from app.errors import ConflictError, InvalidInputError, NotFoundError
+from app.model.models import Account, Post, PostStatus, Tag
+from app.model.schemas import PostInput
+from app.repository import postRepository
 
+# A slug is the readable part of a post's web address, such as "my-first-post".
+MAX_SLUG_LENGTH = 180
 SLUG_TAKEN_MESSAGE = "Another post already uses this web address. Choose a different one."
 
 
 def fetchPublishedPosts(
-    database: Session, page: int = 1, pageSize: int = 10, tagSlug: str = "", search: str = ""
-) -> PageOf[Post]:
+    database: Session, page: int, pageSize: int, tagSlug: str = "", search: str = ""
+) -> tuple[list[Post], int]:
     """Read one page of the posts that readers can see.
 
     Args:
@@ -27,17 +30,17 @@ def fetchPublishedPosts(
         search: Words to look for, or an empty string.
 
     Returns:
-        The page of posts, newest first.
+        The posts, newest first, and the total number of matches.
     """
-    posts, total = postRepository.listPosts(
-        database, PostStatus.published, tagSlug, search.strip(), (page - 1) * pageSize, pageSize
+    postsToSkip = (page - 1) * pageSize
+    return postRepository.listPosts(
+        database, PostStatus.published, tagSlug, search.strip(), postsToSkip, pageSize
     )
-    return PageOf(posts, total, page, pageSize)
 
 
 def fetchAllPosts(
-    database: Session, page: int = 1, pageSize: int = 20, status: PostStatus | None = None, search: str = ""
-) -> PageOf[Post]:
+    database: Session, page: int, pageSize: int, status: PostStatus | None = None, search: str = ""
+) -> tuple[list[Post], int]:
     """Read one page of posts for administrators, drafts included.
 
     Args:
@@ -48,10 +51,10 @@ def fetchAllPosts(
         search: Words to look for, or an empty string.
 
     Returns:
-        The page of posts, last edited first unless limited to published posts.
+        The posts, last edited first, and the total number of matches.
     """
-    posts, total = postRepository.listPosts(database, status, "", search.strip(), (page - 1) * pageSize, pageSize)
-    return PageOf(posts, total, page, pageSize)
+    postsToSkip = (page - 1) * pageSize
+    return postRepository.listPosts(database, status, "", search.strip(), postsToSkip, pageSize)
 
 
 def fetchPublishedPost(database: Session, slug: str) -> Post:
@@ -104,13 +107,13 @@ def fetchPublishedTags(database: Session) -> list[tuple[Tag, int]]:
     return postRepository.listPublishedTags(database)
 
 
-def createPost(database: Session, author: Account, values: PostInput, publish: bool = False) -> Post:
+def createPost(database: Session, author: Account, postInput: PostInput, publish: bool) -> Post:
     """Create a post as a draft, or publish it at once.
 
     Args:
         database: The database session.
         author: The administrator writing the post.
-        values: The post's content.
+        postInput: The post's content.
         publish: Whether readers should see it immediately.
 
     Returns:
@@ -120,23 +123,25 @@ def createPost(database: Session, author: Account, values: PostInput, publish: b
         ConflictError: If the chosen slug is taken.
         InvalidInputError: If the chosen slug or a tag has no letters or digits.
     """
-    post = Post(author_account_id=author.id, status=PostStatus.draft.value)
-    database.add(post)
-    with database.no_autoflush:
-        applyInput(database, post, values, author.display_name)
+    post = Post(author_account_id=author.id, author_name=author.display_name, status=PostStatus.draft.value)
+    if postInput.slug != "":
+        post.slug = checkChosenSlug(database, postInput.slug, None)
+    else:
+        post.slug = createUnusedSlug(database, postInput.title)
+    copyInputToPost(database, postInput, post)
     if publish:
-        markPublished(post)
+        markAsPublished(post)
+    database.add(post)
     return savePost(database, post)
 
 
-def updatePost(database: Session, postId: int, values: PostInput, publish: bool = False) -> Post:
-    """Replace a post's content. Its status only changes when publishing.
+def updatePost(database: Session, postId: int, postInput: PostInput) -> Post:
+    """Replace a post's content. It stays a draft or published, as it was.
 
     Args:
         database: The database session.
         postId: The post ID.
-        values: The new content.
-        publish: Whether to also publish the post.
+        postInput: The new content.
 
     Returns:
         The stored post.
@@ -147,10 +152,10 @@ def updatePost(database: Session, postId: int, values: PostInput, publish: bool 
         InvalidInputError: If the chosen slug or a tag has no letters or digits.
     """
     post = fetchPost(database, postId)
-    with database.no_autoflush:
-        applyInput(database, post, values, post.author_name)
-    if publish:
-        markPublished(post)
+    copyInputToPost(database, postInput, post)
+    # Without a new slug the post keeps its old one, so that links don't break.
+    if postInput.slug != "":
+        post.slug = checkChosenSlug(database, postInput.slug, post.id)
     return savePost(database, post)
 
 
@@ -168,7 +173,7 @@ def publishPost(database: Session, postId: int) -> Post:
         NotFoundError: If there is no such post.
     """
     post = fetchPost(database, postId)
-    markPublished(post)
+    markAsPublished(post)
     return savePost(database, post)
 
 
@@ -200,11 +205,12 @@ def deletePost(database: Session, postId: int) -> None:
     Raises:
         NotFoundError: If there is no such post.
     """
-    database.delete(fetchPost(database, postId))
+    post = fetchPost(database, postId)
+    database.delete(post)
     database.commit()
 
 
-def markPublished(post: Post) -> None:
+def markAsPublished(post: Post) -> None:
     """Set a post to published and keep its first publish date.
 
     Args:
@@ -215,77 +221,103 @@ def markPublished(post: Post) -> None:
         post.published_at = datetime.now(UTC)
 
 
-def applyInput(database: Session, post: Post, values: PostInput, defaultAuthor: str | None) -> None:
-    """Copy validated input onto a post.
+def copyInputToPost(database: Session, postInput: PostInput, post: Post) -> None:
+    """Copy the entered values to a post.
 
     Args:
         database: The database session.
+        postInput: The entered values.
         post: The post to change.
-        values: The new content.
-        defaultAuthor: The author name to use when none is entered.
 
     Raises:
-        ConflictError: If the chosen slug is taken.
-        InvalidInputError: If the chosen slug or a tag has no letters or digits.
+        InvalidInputError: If a tag has no letters or digits.
     """
-    post.slug = chooseSlug(database, post, values)
-    post.title = values.title
-    post.content = values.content
-    post.summary = values.summary
-    post.cover_image = values.cover_image
-    post.author_name = values.author_name or defaultAuthor
-    namesBySlug = {createSlug(name): name for name in values.tags}
-    if "" in namesBySlug:
-        raise InvalidInputError("Each tag needs at least one letter or digit.")
-    post.tags = postRepository.saveTags(database, namesBySlug)
+    post.tags = findOrCreateTags(database, postInput.tags)
+    post.title = postInput.title
+    post.content = postInput.content
+    post.summary = postInput.summary
+    post.cover_image = postInput.cover_image
+    # Without a new author name, the post keeps the one it has.
+    if postInput.author_name:
+        post.author_name = postInput.author_name
 
 
-def chooseSlug(database: Session, post: Post, values: PostInput) -> str:
-    """Pick a post's web address part.
-
-    An entered slug is used as it is. Otherwise an existing post keeps its
-    slug, so links don't break, and a new post gets one from its title.
+def findOrCreateTags(database: Session, tagNames: list[str]) -> list[Tag]:
+    """Find the tags with these names and create the missing ones.
 
     Args:
         database: The database session.
-        post: The post being saved.
-        values: The entered values.
+        tagNames: The entered tag names.
+
+    Returns:
+        The stored tags.
+
+    Raises:
+        InvalidInputError: If a name has no letters or digits.
+    """
+    tagNamesBySlug = {}
+    for tagName in tagNames:
+        tagSlug = createSlug(tagName)
+        if tagSlug == "":
+            raise InvalidInputError("Each tag needs at least one letter or digit.")
+        tagNamesBySlug[tagSlug] = tagName
+    return postRepository.saveTags(database, tagNamesBySlug)
+
+
+def checkChosenSlug(database: Session, chosenSlug: str, postId: int | None) -> str:
+    """Check a slug that the administrator entered.
+
+    Args:
+        database: The database session.
+        chosenSlug: The entered slug.
+        postId: The post being edited, or None for a new post.
+
+    Returns:
+        The slug in its tidy form.
+
+    Raises:
+        ConflictError: If another post uses the slug.
+        InvalidInputError: If the slug has no letters or digits.
+    """
+    slug = createSlug(chosenSlug)
+    if slug == "":
+        raise InvalidInputError("The web address needs at least one letter or digit.")
+    if postRepository.isSlugTaken(database, slug, postId):
+        raise ConflictError(SLUG_TAKEN_MESSAGE)
+    return slug
+
+
+def createUnusedSlug(database: Session, title: str) -> str:
+    """Make a slug from a title, with a number at the end if it is taken.
+
+    Args:
+        database: The database session.
+        title: The title of a new post.
 
     Returns:
         A slug that no other post uses.
-
-    Raises:
-        ConflictError: If the entered slug is taken.
-        InvalidInputError: If the entered slug has no letters or digits.
     """
-    if values.slug:
-        slug = createSlug(values.slug)
-        if not slug:
-            raise InvalidInputError("The web address needs at least one letter or digit.")
-        if postRepository.isSlugTaken(database, slug, post.id):
-            raise ConflictError(SLUG_TAKEN_MESSAGE)
-        return slug
-    if post.slug:
-        return post.slug
-    base = createSlug(values.title) or "post"
-    slug, number = base, 2
-    while postRepository.isSlugTaken(database, slug, post.id):
-        slug, number = f"{base}-{number}", number + 1
+    titleSlug = createSlug(title) or "post"
+    slug = titleSlug
+    number = 2
+    while postRepository.isSlugTaken(database, slug, None):
+        slug = f"{titleSlug}-{number}"
+        number += 1
     return slug
 
 
 def savePost(database: Session, post: Post) -> Post:
-    """Write a changed post to the database.
+    """Write a post to the database.
 
     Args:
         database: The database session.
         post: The post to save.
 
     Returns:
-        The post with its generated values.
+        The stored post with its ID and dates.
 
     Raises:
-        ConflictError: If someone else took the slug a moment earlier.
+        ConflictError: If another request took the slug a moment earlier.
     """
     try:
         database.commit()
@@ -294,3 +326,54 @@ def savePost(database: Session, post: Post) -> Post:
         raise ConflictError(SLUG_TAKEN_MESSAGE) from error
     database.refresh(post)
     return post
+
+
+def createSlug(text: str) -> str:
+    """Turn a title into a readable part of a web address, called a slug.
+
+    For example, "Hello, World!" becomes "hello-world".
+
+    Args:
+        text: A title or tag name in any language.
+
+    Returns:
+        Lowercase words joined by hyphens. Empty if the text has no letters or digits.
+    """
+    # Remove accents, so that "Café" becomes "cafe".
+    plainText = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    slug = joinWords(plainText, r"[^a-z0-9]+")
+    if slug != "":
+        return slug
+    # The title has no Latin letters. Keep the letters of its own language.
+    return joinWords(replaceSymbols(text), r"-+")
+
+
+def joinWords(text: str, separatorPattern: str) -> str:
+    """Join the words of a text with single hyphens.
+
+    Args:
+        text: The text.
+        separatorPattern: A regular expression for what stands between words.
+
+    Returns:
+        The joined words in lowercase, shortened to the maximum length.
+    """
+    joinedText = re.sub(separatorPattern, "-", text.lower())
+    return joinedText[:MAX_SLUG_LENGTH].strip("-")
+
+
+def replaceSymbols(text: str) -> str:
+    """Replace everything that is not a letter or digit with a hyphen.
+
+    Args:
+        text: Text in any language.
+
+    Returns:
+        The text with hyphens in place of spaces and symbols.
+    """
+    result = ""
+    for character in text:
+        # Unicode categories starting with L, M and N are letters, accents and numbers.
+        isLetterOrDigit = unicodedata.category(character)[0] in "LMN"
+        result += character if isLetterOrDigit else "-"
+    return result

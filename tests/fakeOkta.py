@@ -12,7 +12,7 @@ import httpx
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from app.auth.realms import OktaRealm
+from app.auth.oktaLogins import OktaLogin
 
 
 def createPrivateKey() -> rsa.RSAPrivateKey:
@@ -28,34 +28,36 @@ def createPrivateKey() -> rsa.RSAPrivateKey:
 class FakeOkta:
     """Two authorization servers with separate keys, like the real setup."""
 
-    realms: tuple[OktaRealm, ...]
+    oktaLogins: tuple[OktaLogin, ...]
     keys: dict[str, rsa.RSAPrivateKey] = field(default_factory=dict)
     pendingCodes: dict[str, dict[str, Any]] = field(default_factory=dict)
     names: dict[str, str] = field(default_factory=dict)
     isReachable: bool = True
     keyDownloads: int = 0
 
-    def signToken(self, realm: OktaRealm, claims: dict[str, Any], signingIssuer: str = "") -> str:
+    def signToken(self, oktaLogin: OktaLogin, claims: dict[str, Any], signingIssuer: str = "") -> str:
         """Sign claims the way one of the servers would.
 
         Args:
-            realm: The login whose key ID is put in the header.
+            oktaLogin: The login whose key ID is put in the header.
             claims: The token claims.
             signingIssuer: Sign with this issuer's key instead, to forge a token.
 
         Returns:
             The encoded token.
         """
-        for known in self.realms:
+        for known in self.oktaLogins:
             self.keys.setdefault(known.issuer, createPrivateKey())
-        key = self.keys[signingIssuer or realm.issuer]
-        return jwt.encode(claims, key, algorithm="RS256", headers={"kid": f"key-{realm.role.value}"})
+        key = self.keys[signingIssuer or oktaLogin.issuer]
+        return jwt.encode(claims, key, algorithm="RS256", headers={"kid": f"key-{oktaLogin.role.value}"})
 
-    def createAccessToken(self, realm: OktaRealm, userId: str = "00u1", signingIssuer: str = "", **changes: Any) -> str:
+    def createAccessToken(
+        self, oktaLogin: OktaLogin, userId: str = "00u1", signingIssuer: str = "", **changes: Any
+    ) -> str:
         """Create an access token, valid unless changes break it.
 
         Args:
-            realm: The login that issues the token.
+            oktaLogin: The login that issues the token.
             userId: The Okta user ID.
             signingIssuer: Sign with this issuer's key instead.
             **changes: Claims to replace. None removes a claim.
@@ -65,18 +67,18 @@ class FakeOkta:
         """
         now = int(time.time())
         claims = {
-            "iss": realm.issuer,
-            "aud": realm.audience,
-            "cid": realm.clientId,
+            "iss": oktaLogin.issuer,
+            "aud": oktaLogin.audience,
+            "cid": oktaLogin.clientId,
             "uid": userId,
             "sub": f"{userId}@example.com",
             "iat": now,
             "exp": now + 3600,
-            "groups": ["Everyone", realm.requiredGroup] if realm.requiredGroup else ["Everyone"],
+            "groups": ["Everyone", oktaLogin.requiredGroup] if oktaLogin.requiredGroup else ["Everyone"],
             **changes,
         }
         kept = {name: value for name, value in claims.items() if value is not None}
-        return self.signToken(realm, kept, signingIssuer)
+        return self.signToken(oktaLogin, kept, signingIssuer)
 
     def approveLogin(self, authorizationUrl: str, userId: str = "00u1", **idChanges: Any) -> dict[str, str]:
         """Act as a person who signs in at the authorization address.
@@ -90,9 +92,16 @@ class FakeOkta:
             The callback parameters: code and state.
         """
         query = {name: values[0] for name, values in parse_qs(urlsplit(authorizationUrl).query).items()}
-        realm = next(realm for realm in self.realms if realm.clientId == query["client_id"])
+        oktaLogin = next(
+            oktaLogin for oktaLogin in self.oktaLogins if oktaLogin.clientId == query["client_id"]
+        )
         code = f"code-{len(self.pendingCodes)}"
-        self.pendingCodes[code] = {"realm": realm, "query": query, "userId": userId, "idChanges": idChanges}
+        self.pendingCodes[code] = {
+            "oktaLogin": oktaLogin,
+            "query": query,
+            "userId": userId,
+            "idChanges": idChanges,
+        }
         return {"code": code, "state": query["state"]}
 
     def handleRequest(self, request: httpx.Request) -> httpx.Response:
@@ -110,33 +119,41 @@ class FakeOkta:
         if not self.isReachable:
             raise httpx.ConnectError("Unreachable", request=request)
         address = str(request.url)
-        realm = next(realm for realm in self.realms if address.startswith(realm.issuer + "/"))
-        if address == realm.endpointUrl("keys"):
+        oktaLogin = next(
+            oktaLogin for oktaLogin in self.oktaLogins if address.startswith(oktaLogin.issuer + "/")
+        )
+        if address == oktaLogin.buildEndpointUrl("keys"):
             self.keyDownloads += 1
-            self.keys.setdefault(realm.issuer, createPrivateKey())
-            publicKey = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(self.keys[realm.issuer].public_key()))
-            return httpx.Response(200, json={"keys": [{**publicKey, "kid": f"key-{realm.role.value}", "use": "sig"}]})
-        if address == realm.endpointUrl("token"):
-            return self.answerTokenRequest(realm, request)
-        if address == realm.endpointUrl("userinfo"):
+            self.keys.setdefault(oktaLogin.issuer, createPrivateKey())
+            publicKey = json.loads(
+                jwt.algorithms.RSAAlgorithm.to_jwk(self.keys[oktaLogin.issuer].public_key())
+            )
+            return httpx.Response(
+                200, json={"keys": [{**publicKey, "kid": f"key-{oktaLogin.role.value}", "use": "sig"}]}
+            )
+        if address == oktaLogin.buildEndpointUrl("token"):
+            return self.answerTokenRequest(oktaLogin, request)
+        if address == oktaLogin.buildEndpointUrl("userinfo"):
             token = request.headers.get("authorization", "").removeprefix("Bearer ")
             userId = jwt.decode(token, options={"verify_signature": False})["uid"]
             name = self.names.get(userId, f"Person {userId}")
-            return httpx.Response(200, json={"sub": userId, "name": name, "email": f"{userId}@mail.example.com"})
+            return httpx.Response(
+                200, json={"sub": userId, "name": name, "email": f"{userId}@mail.example.com"}
+            )
         return httpx.Response(404)
 
-    def answerTokenRequest(self, realm: OktaRealm, request: httpx.Request) -> httpx.Response:
+    def answerTokenRequest(self, oktaLogin: OktaLogin, request: httpx.Request) -> httpx.Response:
         """Check a code exchange as strictly as Okta does.
 
         Args:
-            realm: The login whose token endpoint was called.
+            oktaLogin: The login whose token endpoint was called.
             request: The outgoing request.
 
         Returns:
             Tokens, or status 400 or 401 when a check fails.
         """
         form = {name: values[0] for name, values in parse_qs(request.content.decode()).items()}
-        credentials = base64.b64encode(f"{realm.clientId}:{realm.clientSecret}".encode()).decode()
+        credentials = base64.b64encode(f"{oktaLogin.clientId}:{oktaLogin.clientSecret}".encode()).decode()
         if request.headers.get("authorization") != f"Basic {credentials}":
             return httpx.Response(401, json={"error": "invalid_client"})
         login = self.pendingCodes.pop(form.get("code", ""), None)
@@ -144,15 +161,15 @@ class FakeOkta:
         challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
         if (
             login is None
-            or login["realm"] != realm
+            or login["oktaLogin"] != oktaLogin
             or login["query"]["code_challenge"] != challenge
             or login["query"]["redirect_uri"] != form.get("redirect_uri")
         ):
             return httpx.Response(400, json={"error": "invalid_grant"})
         now = int(time.time())
         idClaims = {
-            "iss": realm.issuer,
-            "aud": realm.clientId,
+            "iss": oktaLogin.issuer,
+            "aud": oktaLogin.clientId,
             "sub": login["userId"],
             "nonce": login["query"]["nonce"],
             "auth_time": now,
@@ -165,8 +182,8 @@ class FakeOkta:
         return httpx.Response(
             200,
             json={
-                "access_token": self.createAccessToken(realm, login["userId"], **changes),
-                "id_token": self.signToken(realm, idClaims),
+                "access_token": self.createAccessToken(oktaLogin, login["userId"], **changes),
+                "id_token": self.signToken(oktaLogin, idClaims),
                 "token_type": "Bearer",
                 "expires_in": 3600,
             },

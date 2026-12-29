@@ -1,39 +1,28 @@
 flowchart TB
-    subgraph clients["Clients"]
-        browser["«component»<br/>Browser pages"]
-        apiClient["«component»<br/>API client"]
-    end
+    apiClient["«component»<br/>API client,<br/>later a React app"]
     subgraph application["FastAPI application"]
-        web["«component»<br/>app.web<br/>HTML pages and forms"]
-        api["«component»<br/>app.api<br/>JSON endpoints"]
-        auth["«component»<br/>app.auth<br/>Okta realms, tokens, sessions"]
-        chat["«component, optional»<br/>app.chat<br/>FAQ assistant"]
+        routes["«component»<br/>app.routes<br/>Endpoints"]
+        auth["«component»<br/>app.auth<br/>Two Okta logins"]
         services["«component»<br/>app.services<br/>Blog rules"]
-        repositories["«component»<br/>app.repositories<br/>Database queries"]
-        core["«component»<br/>app.core<br/>Settings and errors"]
-    end
-    subgraph stores["Stores"]
-        postgres[("PostgreSQL")]
-        redis[("Redis")]
-        media[("Image folder")]
+        chat["«component, optional»<br/>app.chat<br/>FAQ assistant"]
+        repository["«component»<br/>app.repository<br/>Database queries"]
+        model["«component»<br/>app.model<br/>Tables and JSON formats"]
     end
     okta["«external»<br/>Okta"]
     openai["«external»<br/>OpenAI and Tavily"]
-    browser -->|"session cookie"| web
-    apiClient -->|"bearer token"| api
-    web --> auth
-    api --> auth
-    web --> services
-    api --> services
-    chat --> auth
-    api -.->|"when enabled"| chat
+    postgres[("PostgreSQL")]
+    redis[("Redis")]
+    media[("Image folder")]
+    apiClient -->|"JSON and access token"| routes
+    routes --> auth
+    routes --> services
+    routes -.->|"when enabled"| chat
     auth --> services
-    services --> repositories
-    repositories --> postgres
+    services --> repository
+    repository --> model
+    repository --> postgres
     services --> media
-    auth --> redis
+    auth -->|"started sign-ins"| redis
     auth --> okta
-    chat --> redis
+    chat -->|"conversations"| redis
     chat --> openai
-    auth --> core
-    services --> core

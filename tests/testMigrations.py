@@ -7,7 +7,7 @@ from alembic import command
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from app.db.database import openEngine
+from app.database import openEngine
 from app.main import app
 from tests.conftest import buildAlembicConfig, recreateDatabase
 
@@ -39,20 +39,27 @@ def testExistingPostsSurvive(emptyDatabase: None) -> None:
     """Old posts keep their ID, text, dates, author and image."""
     with openEngine().begin() as connection:
         connection.execute(text(ORIGINAL_TABLE))
-        connection.execute(text(
-            "INSERT INTO posts (title, content, published, author, created_at, updated_at, image) VALUES "
-            "('Hello World', 'a', TRUE, 'Asha', '2025-01-02Z', '2025-02-03Z', 'pic.png'), "
-            "('Hello, world!', 'b', FALSE, NULL, NULL, NULL, NULL), "
-            "('नमस्ते', 'c', TRUE, NULL, '2025-01-05Z', NULL, NULL), "
-            "('???', 'd', TRUE, NULL, '2025-01-06Z', NULL, NULL)"
-        ))
+        connection.execute(
+            text(
+                "INSERT INTO posts (title, content, published, author, created_at, updated_at, image) VALUES "
+                "('Hello World', 'a', TRUE, 'Asha', '2025-01-02Z', '2025-02-03Z', 'pic.png'), "
+                "('Hello, world!', 'b', FALSE, NULL, NULL, NULL, NULL), "
+                "('नमस्ते', 'c', TRUE, NULL, '2025-01-05Z', NULL, NULL), "
+                "('???', 'd', TRUE, NULL, '2025-01-06Z', NULL, NULL)"
+            )
+        )
     command.upgrade(buildAlembicConfig(), "head")
     with openEngine().connect() as connection:
         rows = connection.execute(text("SELECT * FROM posts ORDER BY id")).mappings().all()
     assert [row["slug"] for row in rows] == ["hello-world", "hello-world-2", "नमस्ते", "post-4"]
     assert [row["status"] for row in rows] == ["published", "draft", "published", "published"]
     first = rows[0]
-    assert (first["id"], first["content"], first["author_name"], first["cover_image"]) == (1, "a", "Asha", "pic.png")
+    assert (first["id"], first["content"], first["author_name"], first["cover_image"]) == (
+        1,
+        "a",
+        "Asha",
+        "pic.png",
+    )
     assert first["published_at"] == first["created_at"]
     assert (first["created_at"].year, first["updated_at"].month) == (2025, 2)
     assert rows[1]["published_at"] is None and rows[1]["created_at"] is not None
@@ -71,9 +78,9 @@ def testModelsMatchMigrations(emptyDatabase: None) -> None:
 
 
 def testMissingTablesAreExplained(emptyDatabase: None) -> None:
-    """Before the first migration, pages answer 503 and the health check names the command."""
+    """Before the first migration, the API answers 503 and the health check names the command."""
     with TestClient(app) as client:
-        assert client.get("/").status_code == 503
+        assert client.get("/api/v1/posts").status_code == 503
         health = client.get("/health")
     assert health.status_code == 503
     assert "alembic upgrade head" in health.json()["database"]

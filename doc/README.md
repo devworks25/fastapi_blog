@@ -8,7 +8,7 @@ npx -p @mermaid-js/mermaid-cli mmdc -c doc/mermaid-config.json -b white -i doc/u
 
 ## Architecture
 
-The blog and the admin area share one application and one database, but have separate Okta clients, authorization servers, sessions and token checks.
+Blog users and administrators share one application and one database, but have separate Okta clients, authorization servers, sign-in addresses and token checks.
 
 ![System architecture](architecture/system-architecture.svg)
 
@@ -36,7 +36,7 @@ The blog and the admin area share one application and one database, but have sep
 
 ### Administrator login
 
-Three things differ from the user login: Okta always asks for a fresh sign-in, the `blog-admins` group is required, and the cookie is only sent to `/admin`.
+Three things differ from the user login: Okta always asks for a fresh sign-in, the `blog-admins` group is required, and the returned token only works for `/api/v1/admin`.
 
 ![Administrator login sequence](uml/admin-login-sequence.svg)
 

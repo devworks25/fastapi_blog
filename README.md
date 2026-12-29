@@ -1,6 +1,6 @@
 # FastAPI Blog
 
-A blog built with FastAPI and PostgreSQL. Readers browse without an account, signed-in users comment, and administrators write and moderate. Users and administrators sign in through two separate Okta logins.
+The API of a blog, built with FastAPI and PostgreSQL. Anyone can read posts, signed-in users comment, and administrators write and moderate. Users and administrators sign in through two separate Okta logins. There is no user interface in this project. A separate frontend, such as a React app, can use the API.
 
 ## Start it
 
@@ -15,12 +15,28 @@ If you already have posts, make a backup before the second command. The [setup g
 
 | Address | What it is |
 |---|---|
-| http://localhost:8000 | The blog |
-| http://localhost:8000/admin | The admin area |
-| http://localhost:8000/docs | The API, with a form for every endpoint |
 | http://localhost:8000/health | Whether the database and Redis work |
+| http://localhost:8000/api/v1/posts | The published posts |
+| http://localhost:8000/auth/user/login | Sign-in for blog users |
+| http://localhost:8000/auth/admin/login | Sign-in for administrators |
+| http://localhost:8000/openapi.json | The description of every endpoint, which tools such as Postman can import |
 
 Reading works right away. Signing in needs Okta, which the setup guide explains step by step.
+
+## Find your way around
+
+| Place | What it holds |
+|---|---|
+| `app/main.py` | Puts the application together. Start reading here. |
+| `app/routes` | The endpoints |
+| `app/auth` | The two Okta logins and the token checks |
+| `app/services` | The rules of the blog |
+| `app/repository` | The database queries |
+| `app/model` | The database tables and the JSON formats |
+| `app/config.py`, `app/database.py`, `app/errors.py` | Settings, connections and error answers |
+| `app/chat` | The optional FAQ assistant |
+
+A request goes from a route to a service, then to a repository, and then to the database.
 
 ## Test it
 

@@ -69,11 +69,15 @@ def upgrade() -> None:
     op.add_column("posts", sa.Column("author_account_id", sa.Integer))
 
     connection = op.get_bind()
-    connection.execute(sa.text(
-        "UPDATE posts SET created_at = COALESCE(created_at, updated_at, now()), "
-        "updated_at = COALESCE(updated_at, created_at, now())"
-    ))
-    connection.execute(sa.text("UPDATE posts SET status = 'published', published_at = created_at WHERE published"))
+    connection.execute(
+        sa.text(
+            "UPDATE posts SET created_at = COALESCE(created_at, updated_at, now()), "
+            "updated_at = COALESCE(updated_at, created_at, now())"
+        )
+    )
+    connection.execute(
+        sa.text("UPDATE posts SET status = 'published', published_at = created_at WHERE published")
+    )
     takenSlugs: set[str] = set()
     for post in connection.execute(sa.text("SELECT id, title FROM posts ORDER BY id")).all():
         connection.execute(
@@ -88,7 +92,12 @@ def upgrade() -> None:
     op.create_unique_constraint("posts_slug_key", "posts", ["slug"])
     op.create_check_constraint("ck_posts_status", "posts", "status IN ('draft', 'published')")
     op.create_foreign_key(
-        "posts_author_account_id_fkey", "posts", "accounts", ["author_account_id"], ["id"], ondelete="SET NULL"
+        "posts_author_account_id_fkey",
+        "posts",
+        "accounts",
+        ["author_account_id"],
+        ["id"],
+        ondelete="SET NULL",
     )
     op.create_index("ix_posts_author_account_id", "posts", ["author_account_id"])
     op.create_index("ix_posts_status_published_at", "posts", ["status", "published_at"])

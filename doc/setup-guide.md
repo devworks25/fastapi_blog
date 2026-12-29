@@ -44,7 +44,6 @@ Go to **Applications > Applications > Create App Integration**, choose **OIDC** 
 | Grant type | Authorization Code | Authorization Code |
 | Require PKCE | On | On |
 | Sign-in redirect URI | `http://localhost:8000/auth/user/callback` | `http://localhost:8000/auth/admin/callback` |
-| Sign-out redirect URI | `http://localhost:8000/` | `http://localhost:8000/` |
 | Assignments | Everyone who may comment | Only the `blog-admins` group |
 
 ### Create the two authorization servers
@@ -90,10 +89,16 @@ Run `docker compose up -d` to apply them.
 
 ### Check both logins
 
-1. Choose **Sign in** on the home page and post a comment.
-2. While signed in as a user, open http://localhost:8000/admin. The blog must send you to a separate Okta sign-in.
-3. Sign in as a member of `blog-admins`. The dashboard opens.
-4. Try the admin login with an account outside the group. Okta or the blog must refuse it.
+1. Open http://localhost:8000/auth/user/login in a browser and sign in. The answer is JSON with an `access_token`.
+2. Send the token to a user endpoint. It returns your profile:
+
+   ```bash
+   curl http://localhost:8000/api/v1/me -H "Authorization: Bearer PASTE_THE_TOKEN"
+   ```
+
+3. Send the same token to http://localhost:8000/api/v1/admin/me. The answer must be 401.
+4. Open http://localhost:8000/auth/admin/login and sign in as a member of `blog-admins`. This token works for `/api/v1/admin/me`, and gets 401 from `/api/v1/me`.
+5. Try the admin login with an account outside the group. Okta or the API must refuse it.
 
 ### Only one authorization server
 
@@ -110,9 +115,9 @@ This is weaker. The logins are then kept apart by client ID and the admin group,
 | Variable | Default | Purpose |
 |---|---|---|
 | `APP_NAME` | Required | Start of every container name |
-| `BLOG_NAME` | FastAPI Blog | Name shown on every page |
-| `BLOG_TAGLINE` | Notes on building things with Python. | Short description in the footer and search results |
-| `BASE_URL` | `http://localhost:8000` | Public address. Okta redirects are built from it, and `https://` makes cookies secure-only. |
+| `BLOG_NAME` | FastAPI Blog | Name in the API description |
+| `BASE_URL` | `http://localhost:8000` | Public address. Okta redirects are built from it, and `https://` limits the sign-in cookie to HTTPS. |
+| `FRONTEND_URL` | Empty | Address of a separate frontend that may call the API from a browser, such as `http://localhost:5173` |
 
 ### Okta
 
@@ -129,7 +134,7 @@ This is weaker. The logins are then kept apart by client ID and the admin group,
 | `OKTA_ADMIN_GROUP` | `blog-admins` | Group that every administrator must be in |
 | `OKTA_ALLOW_SHARED_ISSUER` | `false` | Allows one server for both logins |
 
-A login with empty values is switched off, and its pages say so. The app refuses to start if both logins use the same client ID, or share an issuer without the last setting.
+A login with empty values is switched off, and its endpoints answer 503. The app refuses to start if both logins use the same client ID, or share an issuer without the last setting.
 
 ### Database, Redis and pgAdmin
 
@@ -181,7 +186,7 @@ Docker Compose sets these itself. They matter only when you run the app directly
 
 `--remove-orphans` removes the old MongoDB and DynamoDB containers. Their files under `data-sync` stay.
 
-Posts keep their ID, text, dates, author and image. Published posts stay published, unpublished ones become drafts, and every post gets a web address made from its title. Old images that aren't an `https://` address are kept in the database but not shown.
+Posts keep their ID, text, dates, author and image. Published posts stay published, unpublished ones become drafts, and every post gets a web address made from its title. Old images that aren't an `https://` address are kept as they are, so a frontend has to decide how to handle them.
 
 To return to the backup, undo the upgrade and then restore. This deletes accounts, tags, comments and every change made since the backup.
 
@@ -199,14 +204,39 @@ docker compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTG
 | `/posts/{id}` | `/api/v1/posts/{slug}` |
 | `/posts/latest` | `/api/v1/posts?page_size=1` |
 | Create, edit and delete under `/posts`, open to anyone | `/api/v1/admin/posts`, administrators only |
-| `/` as health check | `/health` |
+| `/` as health check | Unchanged, and also at `/health` |
 | `/chat` | `/api/v1/chat`, when switched on |
+| `/docs` | Removed. Import `/openapi.json` into a tool such as Postman. |
 | `published`, `author`, `image` | `status`, `author_name`, `cover_image` |
 | 404 for an empty list | 200 with an empty list |
 
 ## Call the API
 
-Reading needs no token. Other endpoints need an Okta access token in the `Authorization: Bearer` header. It must come from the Blog Web client for user endpoints, and from the Blog Admin client for admin endpoints. Tokens from any other client are refused.
+Import http://localhost:8000/openapi.json into a tool such as Postman to get every endpoint with its fields.
+
+Reading posts needs no token. For the other endpoints, sign in as shown in [Check both logins](#check-both-logins) and send the `access_token` in the `Authorization: Bearer` header. For example, this publishes a post:
+
+```bash
+curl http://localhost:8000/api/v1/admin/posts \
+  -H "Authorization: Bearer PASTE_THE_ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"title": "My first post", "content": "Hello!", "tags": ["News"], "publish": true}'
+```
+
+The API keeps no session, so there is no sign-out endpoint. A token works until it expires, and `expires_in` says in how many seconds that is. Then sign in again.
+
+## Connect a React app later
+
+The React app signs people in with Okta itself and sends the token to this API.
+
+1. Set `FRONTEND_URL` to the address of the React app. Browsers block its requests otherwise.
+2. In Okta, create two applications of the type **Single-Page Application**, one for users and one for administrators. Add each one to the access policy of its own authorization server.
+3. Put their client IDs in `OKTA_USER_CLIENT_ID` and `OKTA_ADMIN_CLIENT_ID`, and leave both client secrets empty. A browser app can't keep a secret.
+4. In the React app, sign in with the authorization code flow with PKCE, for example with Okta's React library. Use `prompt=login` for administrators, so that they always enter their password.
+
+The API checks signature, issuer, audience, client, expiry and admin group of these tokens as before. That an administrator signed in within the last five minutes is only checked by the built-in sign-in, so step 4 matters. Because each login accepts one client ID, the built-in sign-in addresses under `/auth` stop working once the React app takes over.
+
+Post and comment text comes back exactly as it was written. If the React app shows it as Markdown or HTML, it must clean it first, for example with DOMPurify, so that nobody can place a script in a comment.
 
 ## Run without Docker
 
@@ -235,7 +265,7 @@ The tests create databases named `fastapi_blog_test_...`, so the database user n
 | What you see | What to do |
 |---|---|
 | Health says `migration needed` | Run `docker compose exec fastapi alembic upgrade head`. |
-| "Sign-in isn't configured yet" | Fill in the issuer, client ID and secret of that login, then run `docker compose up -d`. |
+| "The user login isn't configured yet" | Fill in the issuer, client ID and secret of that login, then run `docker compose up -d`. |
 | Okta reports a wrong redirect URI | Compare it with the callback in the application. Scheme, port and path must match `BASE_URL` exactly. |
 | Okta reports that the policy failed | Add an access policy for that client on that login's authorization server. |
 | "This area is for blog administrators only" | Check the group membership and the `groups` claim in the access token. |

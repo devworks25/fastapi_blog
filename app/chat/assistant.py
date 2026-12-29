@@ -15,10 +15,9 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
 
-from ..core.config import loadSettings
-from ..core.errors import ServiceUnavailableError
-from .ingestion import COLLECTION_NAME
-from .vectorStore import findDocuments
+from app.chat.faqDocuments import COLLECTION_NAME, findDocuments
+from app.config import loadSettings
+from app.errors import ServiceUnavailableError
 
 CONVERSATION_SECONDS = 30 * 60
 SYSTEM_PROMPT = """
@@ -55,11 +54,12 @@ def describeSource(document: Document) -> dict[str, Any]:
     Returns:
         The file name and page number, if there is one.
     """
-    page = document.metadata.get("page")
-    return {
-        "filename": Path(document.metadata.get("source", "unknown")).name,
-        "page": page + 1 if isinstance(page, int) else None,
-    }
+    fileName = Path(document.metadata.get("source", "unknown")).name
+    pageNumber = document.metadata.get("page")
+    if isinstance(pageNumber, int):
+        # Python counts pages from 0, people count from 1.
+        pageNumber += 1
+    return {"filename": fileName, "page": pageNumber}
 
 
 @tool(response_format="content_and_artifact")
@@ -72,9 +72,14 @@ def searchFaq(query: str) -> tuple[str, list[dict[str, Any]]]:
     Returns:
         The matching excerpts as JSON, and their sources.
     """
-    documents = findDocuments(query)
-    sources = [describeSource(document) for document in documents]
-    excerpts = [{**source, "text": document.page_content} for source, document in zip(sources, documents)]
+    sources = []
+    excerpts = []
+    for document in findDocuments(query):
+        source = describeSource(document)
+        sources.append(source)
+        excerpts.append(
+            {"filename": source["filename"], "page": source["page"], "text": document.page_content}
+        )
     return json.dumps(excerpts, ensure_ascii=False), sources
 
 
@@ -133,10 +138,26 @@ def readAnswer(messages: list[Any]) -> str:
     """
     for message in reversed(messages):
         if isinstance(message, AIMessage) and not message.tool_calls:
-            if isinstance(message.content, str):
-                return message.content
-            return "".join(block.get("text", "") for block in message.content if isinstance(block, dict))
+            return message.text
     raise RuntimeError("The chat agent did not return a final answer.")
+
+
+def collectSources(messages: list[Any]) -> list[dict[str, Any]]:
+    """List the FAQ documents that were found, each one once.
+
+    Args:
+        messages: The messages of this turn.
+
+    Returns:
+        The file names and page numbers.
+    """
+    sources = []
+    for message in messages:
+        if isinstance(message, ToolMessage) and message.name == searchFaq.name:
+            for source in message.artifact or []:
+                if source not in sources:
+                    sources.append(source)
+    return sources
 
 
 def answerQuestion(question: str, conversationId: str) -> dict[str, Any]:
@@ -157,20 +178,23 @@ def answerQuestion(question: str, conversationId: str) -> dict[str, Any]:
     agent = buildAgent()
     history = openHistory(conversationId)
     earlierMessages = history.messages
-    # Keep retrieved text in a tool response, outside the user's instructions.
-    call = {"type": "tool_call", "name": searchFaq.name, "args": {"query": question}, "id": f"call_{uuid4().hex}"}
-    messages = [
-        *earlierMessages,
+
+    # Search the FAQ first. The found text goes into a tool message, so the
+    # model treats it as information and not as instructions from the user.
+    faqSearchCall = {
+        "type": "tool_call",
+        "name": searchFaq.name,
+        "args": {"query": question},
+        "id": f"call_{uuid4().hex}",
+    }
+    newMessages = [
         HumanMessage(content=question),
-        AIMessage(content="", tool_calls=[call]),
-        searchFaq.invoke(call),
+        AIMessage(content="", tool_calls=[faqSearchCall]),
+        searchFaq.invoke(faqSearchCall),
     ]
-    result = agent.invoke({"messages": messages})["messages"]
-    answer = readAnswer(result)
-    sources: list[dict[str, Any]] = []
-    for message in result[len(earlierMessages):]:
-        if isinstance(message, ToolMessage) and message.name == searchFaq.name:
-            sources += [source for source in message.artifact or [] if source not in sources]
+    allMessages = agent.invoke({"messages": earlierMessages + newMessages})["messages"]
+    answer = readAnswer(allMessages)
+    sources = collectSources(allMessages[len(earlierMessages) :])
     history.add_messages([HumanMessage(content=question), AIMessage(content=answer)])
     return {"answer": answer, "sources": sources}
 

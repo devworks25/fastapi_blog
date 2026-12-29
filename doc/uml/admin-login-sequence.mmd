@@ -6,8 +6,8 @@ sequenceDiagram
     participant redis as Redis
     participant okta as Okta Blog Admins server
     participant database as PostgreSQL
-    person->>browser: Open /admin/login
-    browser->>app: GET /admin/login
+    person->>browser: Open /auth/admin/login
+    browser->>app: GET /auth/admin/login
     app->>redis: Save state, nonce and PKCE verifier for 10 minutes
     app-->>browser: Redirect to Okta and set the one-time state cookie
     browser->>okta: Authorization request with the Blog Admin client and prompt=login
@@ -29,7 +29,6 @@ sequenceDiagram
         else Member of blog-admins
             app->>okta: Fetch name and email
             app->>database: Create or update the admin account
-            app->>redis: Save the admin session
-            app-->>browser: Set the admin cookie for /admin only and open the dashboard
+            app-->>browser: JSON with the access token for the admin endpoints
         end
     end

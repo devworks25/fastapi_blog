@@ -6,8 +6,8 @@ sequenceDiagram
     participant redis as Redis
     participant okta as Okta Blog Users server
     participant database as PostgreSQL
-    person->>browser: Open /login
-    browser->>app: GET /login
+    person->>browser: Open /auth/user/login
+    browser->>app: GET /auth/user/login
     app->>redis: Save state, nonce and PKCE verifier for 10 minutes
     app-->>browser: Redirect to Okta and set the one-time state cookie
     browser->>okta: Authorization request with the Blog Web client
@@ -25,6 +25,5 @@ sequenceDiagram
         app->>app: Check signature, issuer, audience, client, expiry and nonce
         app->>okta: Fetch name and email
             app->>database: Create or update the user account
-        app->>redis: Save the user session
-        app-->>browser: Set the user session cookie and return to the page
+            app-->>browser: JSON with the access token for the user endpoints
     end

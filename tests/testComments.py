@@ -5,7 +5,7 @@ from collections.abc import Callable
 import pytest
 from fastapi.testclient import TestClient
 
-from app.auth.realms import loadUserRealm
+from app.auth.oktaLogins import loadUserLogin
 from tests.fakeOkta import FakeOkta
 
 
@@ -29,7 +29,7 @@ def testCommentLifecycle(
     client.post(f"/api/v1/admin/comments/{commentId}/show", headers=adminHeaders)
     assert len(client.get(path).json()) == 1
 
-    otherToken = okta.createAccessToken(loadUserRealm(), "00u2")
+    otherToken = okta.createAccessToken(loadUserLogin(), "00u2")
     otherHeaders = {"Authorization": f"Bearer {otherToken}"}
     assert client.delete(f"/api/v1/comments/{commentId}", headers=otherHeaders).status_code == 403
     assert client.delete(f"/api/v1/comments/{commentId}", headers=userHeaders).status_code == 204

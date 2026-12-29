@@ -4,7 +4,7 @@
 
 ## Function names
 
-Function and method names use camelCase, with no underscores or other special characters, in Python and in JavaScript. Names say what the function does: `fetchPublishedPosts`, `verifyAccessToken`, `testDraftsStayPrivate`.
+Function and method names use camelCase, with no underscores or other special characters. Names say what the function does: `fetchPublishedPosts`, `verifyAccessToken`, `testDraftsStayPrivate`.
 
 **This deliberately differs from [PEP 8](https://peps.python.org/pep-0008/#function-and-variable-names)**, which recommends `snake_case` for Python functions. Linters that check names, such as pep8-naming or Ruff's `N` rules, need `N802` switched off.
 
@@ -13,9 +13,9 @@ The rule is about functions only:
 | Item | Style | Example |
 |---|---|---|
 | Functions and methods | camelCase | `createPost` |
-| Classes | PascalCase | `TokenVerifier` |
+| Classes | PascalCase | `OktaLogin` |
 | Constants | Capitals | `MAX_UPLOAD_BYTES` |
-| Local variables | camelCase | `returnPath` |
+| Local variables | camelCase | `loginAttempt` |
 | Database columns, settings and API fields | snake_case | `published_at` |
 | Python modules | camelCase, except numbered migrations | `postService.py` |
 
@@ -32,20 +32,30 @@ Every function, including nested ones, has a docstring with these parts:
 
 Test functions only need the first line, because their parameters are shared fixtures that are documented once.
 
+## Easy to read
+
+The code should be readable for someone who is new to Python:
+
+- Class, function and variable names say what they hold or do: `verifiedPerson`, `createUnusedSlug`, `OktaLogin`. Avoid names such as `data`, `tmp` or `x`.
+- One step per line. Use a normal loop instead of a long or nested one-line expression.
+- Use a plain function unless a class has to remember something.
+- A comment explains why something is done, not what the line does.
+
 ## Structure
 
-| Folder | May use | Holds |
+| Place | May use | Holds |
 |---|---|---|
-| `app/api`, `app/web`, `app/chat` | `auth`, `services` | Endpoints, pages and forms |
-| `app/auth` | `services`, `core` | The two logins and their access checks |
-| `app/services` | `repositories`, `core` | Blog rules |
-| `app/repositories` | `db` | Database queries |
-| `app/db` | `core` | Models and connections |
-| `app/core` | nothing in the app | Settings, errors and shared clients |
+| `app/routes` | `auth`, `services`, `model` | Endpoints |
+| `app/auth` | `services`, `model` | The two logins and their access checks |
+| `app/services` | `repository`, `model` | Blog rules |
+| `app/repository` | `model` | Database queries |
+| `app/model` | `app/database.py` | Database tables and JSON formats |
+
+Every folder may use `app/config.py`, `app/database.py` and `app/errors.py`. Add to an existing file before you create a new one.
 
 ## Errors
 
-Expected problems raise an error from `app/core/errors.py`, which carries the HTTP status. `app/web/errorHandlers.py` turns it into JSON for `/api/` addresses and a page for browsers.
+Expected problems raise an error from `app/errors.py`, which carries the HTTP status. The handlers in the same file turn it into JSON with a `detail` message.
 
 | Status | When |
 |---|---|
@@ -59,4 +69,4 @@ Expected problems raise an error from `app/core/errors.py`, which carries the HT
 
 ## Database changes
 
-Change `app/db/models.py`, then create a migration with `alembic revision --autogenerate -m "what changed"` and read it before running it. A test fails when models and migrations differ. Update `doc/database/database-schema.mmd` too.
+Change `app/model/models.py`, then create a migration with `alembic revision --autogenerate -m "what changed"` and read it before running it. A test fails when models and migrations differ. Update `doc/database/database-schema.mmd` too.

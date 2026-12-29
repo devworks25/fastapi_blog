@@ -29,7 +29,7 @@ The default collection, `faq_documents`, reads the files directly in `app/data`.
 The first question builds the index. To build it beforehand:
 
 ```bash
-docker compose exec fastapi python -m app.chat.vectorStore
+docker compose exec fastapi python -m app.chat.faqDocuments
 ```
 
 Restart the app after changing documents. Use a new collection when changing to an embedding model with a different vector size.

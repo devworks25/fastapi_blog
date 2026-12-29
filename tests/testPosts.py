@@ -8,14 +8,15 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 
-def testDraftsStayPrivate(client: TestClient, createPost: Callable[..., dict], adminHeaders: dict[str, str]) -> None:
+def testDraftsStayPrivate(
+    client: TestClient, createPost: Callable[..., dict], adminHeaders: dict[str, str]
+) -> None:
     """Drafts are missing from every public address until published."""
     draft = createPost(title="Secret plans", tags=["Hidden"], publish=False)
     assert client.get("/api/v1/posts").json()["total"] == 0
     assert client.get("/api/v1/tags").json() == []
-    for path in ("/api/v1/posts/secret-plans", "/api/v1/posts/secret-plans/comments", "/posts/secret-plans"):
+    for path in ("/api/v1/posts/secret-plans", "/api/v1/posts/secret-plans/comments"):
         assert client.get(path).status_code == 404
-    assert "Secret plans" not in client.get("/").text
 
     published = client.post(f"/api/v1/admin/posts/{draft['id']}/publish", headers=adminHeaders).json()
     assert client.get("/api/v1/posts/secret-plans").status_code == 200
@@ -31,8 +32,13 @@ def testUpdateSavesEveryField(
     """An edit keeps all fields, which the first version of the app lost."""
     post = createPost()
     changes = {
-        "title": "New title", "content": "New content", "summary": "New summary", "slug": "new-address",
-        "author_name": "New author", "cover_image": "https://example.com/a.png", "tags": ["Python", "Web"],
+        "title": "New title",
+        "content": "New content",
+        "summary": "New summary",
+        "slug": "new-address",
+        "author_name": "New author",
+        "cover_image": "https://example.com/a.png",
+        "tags": ["Python", "Web"],
     }
     response = client.put(f"/api/v1/admin/posts/{post['id']}", json=changes, headers=adminHeaders)
     assert response.status_code == 200
@@ -60,23 +66,32 @@ def testListsArePagedFilteredAndSearched(client: TestClient, createPost: Callabl
 def testEmptyListIsNotAnError(client: TestClient) -> None:
     """A blog without posts answers normally."""
     assert client.get("/api/v1/posts").json() == {"data": [], "total": 0, "page": 1, "page_size": 10}
-    assert client.get("/").status_code == 200
 
 
-def testSlugsAreUnique(client: TestClient, createPost: Callable[..., dict], adminHeaders: dict[str, str]) -> None:
+def testSlugsAreUnique(
+    client: TestClient, createPost: Callable[..., dict], adminHeaders: dict[str, str]
+) -> None:
     """Equal titles get numbered addresses, and a chosen address must be free."""
     assert [createPost(title="Same Title")["slug"] for number in range(3)] == [
-        "same-title", "same-title-2", "same-title-3",
+        "same-title",
+        "same-title-2",
+        "same-title-3",
     ]
     assert createPost(title="नमस्ते दुनिया")["slug"] == "नमस्ते-दुनिया"
-    assert client.get("/posts/नमस्ते-दुनिया").status_code == 200
+    assert client.get("/api/v1/posts/नमस्ते-दुनिया").status_code == 200
     body = {"title": "Other", "content": "x", "slug": "same-title"}
     assert client.post("/api/v1/admin/posts", json=body, headers=adminHeaders).status_code == 409
 
 
 @pytest.mark.parametrize(
     "changes",
-    [{"title": " "}, {"content": ""}, {"cover_image": "javascript:alert(1)"}, {"tags": ["!!!"]}, {"slug": "---"}],
+    [
+        {"title": " "},
+        {"content": ""},
+        {"cover_image": "javascript:alert(1)"},
+        {"tags": ["!!!"]},
+        {"slug": "---"},
+    ],
 )
 def testInvalidPostsAreRefused(client: TestClient, adminHeaders: dict[str, str], changes: dict) -> None:
     """Bad values get 422 and store nothing."""
@@ -85,17 +100,11 @@ def testInvalidPostsAreRefused(client: TestClient, adminHeaders: dict[str, str],
     assert client.get("/api/v1/admin/posts", headers=adminHeaders).json()["total"] == 0
 
 
-def testContentIsSanitized(client: TestClient, createPost: Callable[..., dict]) -> None:
-    """Scripts in titles and content never reach the page as code."""
-    content = "**bold** <script>alert(1)</script> [x](javascript:alert(1)) ![y](https://e.test/i.png)"
-    post = createPost(title="<img src=x onerror=alert(1)>", content=content)
-    page = client.get(f"/posts/{post['slug']}").text
-    assert "<strong>bold</strong>" in page
-    assert "<script>alert" not in page and "<img src=x" not in page and 'href="javascript' not in page
-
-
 def testDeletingPostRemovesComments(
-    client: TestClient, createPost: Callable[..., dict], adminHeaders: dict[str, str], userHeaders: dict[str, str]
+    client: TestClient,
+    createPost: Callable[..., dict],
+    adminHeaders: dict[str, str],
+    userHeaders: dict[str, str],
 ) -> None:
     """A deleted post takes its comments along."""
     post = createPost()

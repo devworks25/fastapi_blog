@@ -5,9 +5,9 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine
 
-from app.core.config import loadSettings
-from app.db import models
-from app.db.database import Base
+from app.config import loadSettings
+from app.database import Base
+from app.model import models
 
 if context.config.config_file_name and context.config.attributes.get("configureLogging", True):
     fileConfig(context.config.config_file_name, disable_existing_loggers=False)

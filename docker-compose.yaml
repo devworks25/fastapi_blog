@@ -65,8 +65,8 @@ services:
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD}
       BASE_URL: ${BASE_URL:-http://localhost:8000}
+      FRONTEND_URL: ${FRONTEND_URL:-}
       BLOG_NAME: ${BLOG_NAME:-FastAPI Blog}
-      BLOG_TAGLINE: ${BLOG_TAGLINE:-Notes on building things with Python.}
       OKTA_USER_ISSUER: ${OKTA_USER_ISSUER:-}
       OKTA_USER_AUDIENCE: ${OKTA_USER_AUDIENCE:-api://blog-user}
       OKTA_USER_CLIENT_ID: ${OKTA_USER_CLIENT_ID:-}
