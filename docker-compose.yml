@@ -1,0 +1,145 @@
+services:
+  postgres:
+    image: ${POSTGRES_VERSION}
+    container_name: ${APP_NAME}-postgres
+    hostname: ${POSTGRES_HOST}
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - ./data-sync/postgres-db-sync:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      data-network:
+        aliases:
+          - ${POSTGRES_HOST}
+
+  pgadmin:
+    image: ${PGADMIN_VERSION}
+    container_name: ${APP_NAME}-pgadmin
+    hostname: ${PGADMIN_HOST}
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD}
+    depends_on:
+      - postgres
+    ports:
+      - "127.0.0.1:5050:80"
+    restart: unless-stopped
+    networks:
+      data-network:
+        aliases:
+          - ${PGADMIN_HOST}
+
+  fastapi:
+    build:
+      context: .
+      target: blog
+      args:
+        INSTALL_TARGET: ${BLOG_INSTALL_TARGET:-.}
+    container_name: ${APP_NAME}-fastapi
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./app:/app/app
+      - ./migrations:/app/migrations
+      - media:/app/media
+    command: >
+      uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app
+    environment:
+      DB_HOST: ${POSTGRES_HOST}
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_PORT: 5432
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      BASE_URL: ${BASE_URL:-http://localhost:8000}
+      FRONTEND_URL: ${FRONTEND_URL:-}
+      BLOG_NAME: ${BLOG_NAME:-FastAPI Blog}
+      OKTA_USER_ISSUER: ${OKTA_USER_ISSUER:-}
+      OKTA_USER_AUDIENCE: ${OKTA_USER_AUDIENCE:-api://blog-user}
+      OKTA_USER_CLIENT_ID: ${OKTA_USER_CLIENT_ID:-}
+      OKTA_USER_CLIENT_SECRET: ${OKTA_USER_CLIENT_SECRET:-}
+      OKTA_ADMIN_ISSUER: ${OKTA_ADMIN_ISSUER:-}
+      OKTA_ADMIN_AUDIENCE: ${OKTA_ADMIN_AUDIENCE:-api://blog-admin}
+      OKTA_ADMIN_CLIENT_ID: ${OKTA_ADMIN_CLIENT_ID:-}
+      OKTA_ADMIN_CLIENT_SECRET: ${OKTA_ADMIN_CLIENT_SECRET:-}
+      OKTA_ADMIN_GROUP: ${OKTA_ADMIN_GROUP:-blog-admins}
+      OKTA_ALLOW_SHARED_ISSUER: ${OKTA_ALLOW_SHARED_ISSUER:-false}
+      CHAT_ENABLED: ${CHAT_ENABLED:-false}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_CHAT_MODEL: ${OPENAI_CHAT_MODEL:-gpt-4o-mini}
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      RAG_COLLECTION: ${RAG_COLLECTION:-faq_documents}
+      RAG_MAX_DISTANCE: ${RAG_MAX_DISTANCE:-1.5}
+      RAG_DEBUG: "${RAG_DEBUG:-false}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - data-network
+
+  # Runs only when asked: docker compose run --rm --build tests
+  tests:
+    profiles: ["tests"]
+    build:
+      context: .
+      target: tests
+    environment:
+      DB_HOST: ${POSTGRES_HOST}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - data-network
+
+  redis:
+    image: ${REDIS_VERSION}
+    container_name: ${APP_NAME}-redis
+    hostname: ${REDIS_HOST}
+    command: >
+      redis-server
+      --appendonly yes
+      --requirepass ${REDIS_PASSWORD}
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-db-sync:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      data-network:
+        aliases:
+          - ${REDIS_HOST}
+
+volumes:
+  media:
+  redis-db-sync:
+
+networks:
+  data-network:
+    driver: bridge

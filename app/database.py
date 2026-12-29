@@ -9,13 +9,9 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import DeclarativeBase, Session
+from sqlalchemy.orm import Session
 
 from app.config import PROJECT_ROOT, loadSettings
-
-
-class Base(DeclarativeBase):
-    """Parent of every database model."""
 
 
 # lru_cache remembers the result, so there is only one engine.

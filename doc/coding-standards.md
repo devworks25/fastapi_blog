@@ -1,6 +1,6 @@
 # Coding standards
 
-`tests/testCodeRules.py` checks the first two rules on every test run.
+`tests/test_code_rules.py` checks the first two rules on every test run.
 
 ## Function names
 
@@ -17,7 +17,7 @@ The rule is about functions only:
 | Constants | Capitals | `MAX_UPLOAD_BYTES` |
 | Local variables | camelCase | `loginAttempt` |
 | Database columns, settings and API fields | snake_case | `published_at` |
-| Python modules | camelCase, except numbered migrations | `postService.py` |
+| Python files | snake_case | `post_service.py` |
 
 Python's own special methods, such as `__init__`, would break the rule. The code avoids writing them by using dataclasses, Pydantic models and SQLAlchemy models. Calling a library's snake_case function is fine. There are no exceptions at the moment. If a library ever forces one, list it here and in the test.
 
@@ -45,17 +45,19 @@ The code should be readable for someone who is new to Python:
 
 | Place | May use | Holds |
 |---|---|---|
-| `app/routes` | `auth`, `services`, `model` | Endpoints |
-| `app/auth` | `services`, `model` | The two logins and their access checks |
-| `app/services` | `repository`, `model` | Blog rules |
-| `app/repository` | `model` | Database queries |
-| `app/model` | `app/database.py` | Database tables and JSON formats |
+| `app/api` | `dependencies.py`, `auth`, `services`, `models`, `schemas` | Endpoints |
+| `app/auth` | `core`, `services`, `models`, `schemas` | The two Okta logins |
+| `app/core` | `auth`, `models` | Token checks and the log |
+| `app/services` | `repositories`, `models`, `schemas` | Blog rules |
+| `app/repositories` | `models` | Database queries |
+| `app/schemas` | nothing else | JSON formats |
+| `app/models` | nothing else | Database tables |
 
-Every folder may use `app/config.py`, `app/database.py` and `app/errors.py`. Add to an existing file before you create a new one.
+Every folder except `schemas` and `models` may also use `config.py`, `database.py` and `exceptions.py`. A new subject, such as categories, gets one file in each folder that it needs.
 
 ## Errors
 
-Expected problems raise an error from `app/errors.py`, which carries the HTTP status. The handlers in the same file turn it into JSON with a `detail` message.
+Expected problems raise an error from `app/exceptions.py`, which carries the HTTP status. The handlers in the same file turn it into JSON with a `detail` message.
 
 | Status | When |
 |---|---|
@@ -69,4 +71,4 @@ Expected problems raise an error from `app/errors.py`, which carries the HTTP st
 
 ## Database changes
 
-Change `app/model/models.py`, then create a migration with `alembic revision --autogenerate -m "what changed"` and read it before running it. A test fails when models and migrations differ. Update `doc/database/database-schema.mmd` too.
+Change `app/models`, then create a migration with `alembic revision --autogenerate -m "what changed"` and read it before running it. A test fails when models and migrations differ. Update `doc/database/database-schema.mmd` too.

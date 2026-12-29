@@ -34,12 +34,13 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
-from app.auth import oktaClient, signIn, tokens  # noqa: E402
-from app.auth.oktaLogins import loadAdminLogin, loadUserLogin  # noqa: E402
+from app.auth import okta_client, sign_in  # noqa: E402
+from app.auth.okta_logins import loadAdminLogin, loadUserLogin  # noqa: E402
 from app.config import PROJECT_ROOT, loadSettings  # noqa: E402
+from app.core import security  # noqa: E402
 from app.database import openEngine, openRedis  # noqa: E402
 from app.main import app  # noqa: E402
-from tests.fakeOkta import FakeOkta  # noqa: E402
+from tests.fake_okta import FakeOkta  # noqa: E402
 
 TEST_REDIS_DATABASE = 15 - int(WORKER.removeprefix("gw"))
 
@@ -124,9 +125,9 @@ def okta(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeOkta]:
         """
         return testStore
 
-    monkeypatch.setattr(oktaClient, "openHttpClient", openFakeClient)
-    monkeypatch.setattr(signIn, "openRedis", openTestRedis)
-    monkeypatch.setattr(tokens, "signingKeyCache", tokens.SigningKeyCache())
+    monkeypatch.setattr(okta_client, "openHttpClient", openFakeClient)
+    monkeypatch.setattr(sign_in, "openRedis", openTestRedis)
+    monkeypatch.setattr(security, "signingKeyCache", security.SigningKeyCache())
     yield fake
     testStore.close()
 

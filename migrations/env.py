@@ -6,14 +6,12 @@ from alembic import context
 from sqlalchemy import create_engine
 
 from app.config import loadSettings
-from app.database import Base
-from app.model import models
+from app.models import Base
 
 if context.config.config_file_name and context.config.attributes.get("configureLogging", True):
     fileConfig(context.config.config_file_name, disable_existing_loggers=False)
 
 targetMetadata = Base.metadata
-assert models.Post.metadata is targetMetadata
 
 
 def migrateOffline() -> None:

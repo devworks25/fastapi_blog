@@ -4,7 +4,7 @@ The API of a blog, built with FastAPI and PostgreSQL. Anyone can read posts, sig
 
 ## Start it
 
-You need Docker. Copy `env.example` to `.env`, fill in the passwords, then run:
+You need Docker. Copy `.env.example` to `.env`, fill in the passwords, then run:
 
 ```bash
 docker compose up -d --build
@@ -25,18 +25,29 @@ Reading works right away. Signing in needs Okta, which the setup guide explains 
 
 ## Find your way around
 
-| Place | What it holds |
-|---|---|
-| `app/main.py` | Puts the application together. Start reading here. |
-| `app/routes` | The endpoints |
-| `app/auth` | The two Okta logins and the token checks |
-| `app/services` | The rules of the blog |
-| `app/repository` | The database queries |
-| `app/model` | The database tables and the JSON formats |
-| `app/config.py`, `app/database.py`, `app/errors.py` | Settings, connections and error answers |
-| `app/chat` | The optional FAQ assistant |
+```text
+app/
+  main.py            Puts the application together. Start reading here.
+  config.py          Settings from the .env file
+  database.py        Connections to PostgreSQL and Redis
+  dependencies.py    Checks that run before a protected endpoint
+  exceptions.py      Expected errors and their JSON answers
+  middleware.py      Security headers and access for a separate frontend
+  api/
+    router.py        Collects all endpoints
+    v1/              Endpoints: auth, posts, comments, users, admin, chat
+  auth/              The two Okta logins
+  core/              Token checks (security.py) and the log (logging.py)
+  models/            Database tables
+  schemas/           JSON formats
+  services/          The rules of the blog
+  repositories/      Database queries
+migrations/          Changes to the database tables
+tests/               Automated tests
+doc/                 Guides and diagrams
+```
 
-A request goes from a route to a service, then to a repository, and then to the database.
+A request goes from an endpoint in `api` to a service, then to a repository, and then to the database. A second version of the API would get its own folder, `api/v2`, next to `v1`.
 
 ## Test it
 

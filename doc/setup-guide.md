@@ -4,7 +4,7 @@
 
 You need Docker with Docker Compose.
 
-1. Copy `env.example` to `.env`. If you already have a `.env`, keep it and add the variables it lacks from the tables below.
+1. Copy `.env.example` to `.env`. If you already have a `.env`, keep it and add the variables it lacks from the tables below.
 2. Fill in `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `PGADMIN_DEFAULT_EMAIL` and `PGADMIN_DEFAULT_PASSWORD`.
 3. Start the containers:
 
@@ -163,11 +163,11 @@ Docker Compose sets these itself. They matter only when you run the app directly
 
 ### Chat assistant
 
-`CHAT_ENABLED`, `BLOG_REQUIREMENTS`, `OPENAI_API_KEY`, `OPENAI_CHAT_MODEL`, `OPENAI_EMBEDDING_MODEL`, `TAVILY_API_KEY`, `RAG_COLLECTION`, `RAG_MAX_DISTANCE` and `RAG_DEBUG` are explained in [Chat assistant](chat-assistant.md).
+`CHAT_ENABLED`, `BLOG_INSTALL_TARGET`, `OPENAI_API_KEY`, `OPENAI_CHAT_MODEL`, `OPENAI_EMBEDDING_MODEL`, `TAVILY_API_KEY`, `RAG_COLLECTION`, `RAG_MAX_DISTANCE` and `RAG_DEBUG` are explained in [Chat assistant](chat-assistant.md).
 
 ### No longer used
 
-`MONGO_VERSION`, `MONGO_HOST`, `MONGO_DB`, `MONGO_ROOT_USER`, `MONGO_ROOT_PASSWORD` and `PINECONE_API_KEY` can be deleted from an older `.env`.
+`BLOG_REQUIREMENTS`, `MONGO_VERSION`, `MONGO_HOST`, `MONGO_DB`, `MONGO_ROOT_USER`, `MONGO_ROOT_PASSWORD` and `PINECONE_API_KEY` can be deleted from an older `.env`.
 
 ## Upgrade a blog with existing posts
 
@@ -245,7 +245,7 @@ You need Python 3.12, PostgreSQL and Redis 6.2 or newer. Set the variables from 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements-dev.txt
+pip install ".[dev]"
 alembic upgrade head
 uvicorn app.main:app --reload
 pytest
@@ -256,7 +256,7 @@ The tests create databases named `fastapi_blog_test_...`, so the database user n
 ## Before you publish the blog
 
 - Set `BASE_URL` to the public `https://` address, and add that address to both Okta applications.
-- Serve the app through a web server that handles HTTPS. The ports in `docker-compose.yaml` are open to your own computer only.
+- Serve the app through a web server that handles HTTPS. The ports in `docker-compose.yml` are open to your own computer only.
 - Remove `--reload` and the two source folders under `volumes` in the `fastapi` service.
 - Back up the database and the `media` volume regularly.
 

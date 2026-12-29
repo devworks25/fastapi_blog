@@ -1,28 +1,32 @@
 flowchart TB
     apiClient["«component»<br/>API client,<br/>later a React app"]
     subgraph application["FastAPI application"]
-        routes["«component»<br/>app.routes<br/>Endpoints"]
+        api["«component»<br/>app.api<br/>Endpoints"]
+        dependencies["«component»<br/>dependencies<br/>Who may call what"]
+        security["«component»<br/>core.security<br/>Token checks"]
         auth["«component»<br/>app.auth<br/>Two Okta logins"]
-        services["«component»<br/>app.services<br/>Blog rules"]
-        chat["«component, optional»<br/>app.chat<br/>FAQ assistant"]
-        repository["«component»<br/>app.repository<br/>Database queries"]
-        model["«component»<br/>app.model<br/>Tables and JSON formats"]
+        services["«component»<br/>app.services<br/>Blog rules, optional<br/>FAQ assistant"]
+        repositories["«component»<br/>app.repositories<br/>Database queries"]
+        models["«component»<br/>app.models<br/>Database tables"]
     end
     okta["«external»<br/>Okta"]
     openai["«external»<br/>OpenAI and Tavily"]
     postgres[("PostgreSQL")]
     redis[("Redis")]
     media[("Image folder")]
-    apiClient -->|"JSON and access token"| routes
-    routes --> auth
-    routes --> services
-    routes -.->|"when enabled"| chat
-    auth --> services
-    services --> repository
-    repository --> model
-    repository --> postgres
-    services --> media
-    auth -->|"started sign-ins"| redis
+    apiClient -->|"JSON and access token"| api
+    api --> dependencies
+    api -->|"sign-in"| auth
+    api --> services
+    dependencies --> security
+    auth --> security
+    security -->|"signing keys"| okta
     auth --> okta
-    chat -->|"conversations"| redis
-    chat --> openai
+    auth --> services
+    auth -->|"started sign-ins"| redis
+    services --> repositories
+    repositories --> models
+    repositories --> postgres
+    services --> media
+    services -.->|"conversations"| redis
+    services -.->|"when enabled"| openai

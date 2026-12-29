@@ -8,12 +8,12 @@ Set these in `.env`, then run `docker compose up -d --build`:
 
 ```bash
 CHAT_ENABLED=true
-BLOG_REQUIREMENTS=requirements-chat.txt
+BLOG_INSTALL_TARGET=.[chat]
 OPENAI_API_KEY=...
 TAVILY_API_KEY=...
 ```
 
-`/docs` then lists two more endpoints. Both need a blog user token:
+The API then has two more endpoints. Both need a blog user token:
 
 | Endpoint | Purpose |
 |---|---|
@@ -29,7 +29,7 @@ The default collection, `faq_documents`, reads the files directly in `app/data`.
 The first question builds the index. To build it beforehand:
 
 ```bash
-docker compose exec fastapi python -m app.chat.faqDocuments
+docker compose exec fastapi python -m app.services.faq_service
 ```
 
 Restart the app after changing documents. Use a new collection when changing to an embedding model with a different vector size.

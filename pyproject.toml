@@ -1,0 +1,54 @@
+[project]
+name = "fastapi-blog"
+version = "2.0.0"
+description = "The API of a blog, with separate Okta logins for users and administrators"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.170.1",
+    "uvicorn[standard]==0.58.0",
+    "pydantic-settings==2.16.4",
+    "sqlalchemy==2.1.10",
+    "alembic==1.20.1",
+    "psycopg[binary]==3.3.11",
+    "redis==8.2.1",
+    "httpx==0.29.0",
+    "pyjwt[crypto]==2.15.1",
+    "python-multipart==0.0.37",
+    "pillow==13.0.0",
+]
+
+[project.optional-dependencies]
+# Everything needed to run the tests.
+dev = [
+    "pytest==9.2.0",
+    "pytest-xdist==3.9.0",
+]
+# The optional FAQ assistant, used when CHAT_ENABLED=true.
+chat = [
+    "chromadb==1.5.9",
+    "docx2txt==0.10",
+    "langchain==1.7.1",
+    "langchain-chroma==1.2.0",
+    "langchain-community==0.4.2",
+    "langchain-openai==1.8.11",
+    "langchain-tavily==0.2.18",
+    "langchain-text-splitters==1.2.0",
+    "openpyxl==3.1.5",
+    "pypdf==7.4.2",
+    "python-pptx==1.0.2",
+    "xlrd==2.0.2",
+]
+
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
+# "pip install ." installs only the packages above. The app runs from its folder.
+[tool.setuptools]
+packages = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_functions = ["test*"]
+addopts = "-q -n 4"

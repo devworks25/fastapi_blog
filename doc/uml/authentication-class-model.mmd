@@ -1,21 +1,21 @@
 classDiagram
     direction TB
-    class access {
+    class dependencies {
         <<module>>
         +requireUser() Account
         +requireAdmin() Account
     }
-    class signIn {
+    class sign_in {
         <<module>>
         +startSignIn(oktaLogin) RedirectResponse
         +finishSignIn(oktaLogin, request, ...) JSONResponse
     }
-    class tokens {
+    class security {
         <<module>>
         +verifyAccessToken(oktaLogin, accessToken) VerifiedPerson
         +verifyIdToken(oktaLogin, idToken, expectedNonce) str
     }
-    class oktaClient {
+    class okta_client {
         <<module>>
         +buildSignInUrl(oktaLogin, ...) str
         +exchangeCodeForTokens(oktaLogin, ...) OktaTokens
@@ -66,13 +66,13 @@ classDiagram
         +str name
         +str email
     }
-    access ..> tokens : checks with
-    signIn ..> tokens : checks with
-    signIn ..> oktaClient : calls
-    signIn ..> LoginAttempt : saves and takes
-    tokens ..> SigningKeyCache : gets keys from
-    tokens ..> VerifiedPerson : returns
-    tokens ..> OktaLogin : compares with
-    SigningKeyCache ..> oktaClient : downloads with
-    oktaClient ..> OktaTokens : returns
-    oktaClient ..> OktaProfile : returns
+    dependencies ..> security : checks with
+    sign_in ..> security : checks with
+    sign_in ..> okta_client : calls
+    sign_in ..> LoginAttempt : saves and takes
+    security ..> SigningKeyCache : gets keys from
+    security ..> VerifiedPerson : returns
+    security ..> OktaLogin : compares with
+    SigningKeyCache ..> okta_client : downloads with
+    okta_client ..> OktaTokens : returns
+    okta_client ..> OktaProfile : returns
