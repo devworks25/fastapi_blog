@@ -1,27 +1,34 @@
-"""Checks that FastAPI runs before a protected endpoint."""
+"""What FastAPI prepares before an endpoint runs: the session, the caller and the services."""
 
 from typing import Annotated
 
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.okta_logins import OktaLogin, loadAdminLogin, loadUserLogin
+from app.auth.sign_in import SignInService
+from app.config import getSettings
 from app.core.security import INVALID_TOKEN_MESSAGE, verifyAccessToken
-from app.database import provideDatabaseSession
+from app.database import getDatabaseSession
 from app.exceptions import NotAuthenticatedError
 from app.models import Account
-from app.services import account_service
+from app.services.account_service import AccountService
+from app.services.comment_service import CommentService
+from app.services.image_service import ImageService
+from app.services.post_service import PostService
 
-DatabaseSession = Annotated[Session, Depends(provideDatabaseSession)]
+# scope="function" saves the changes before the answer is sent. A caller therefore
+# never gets a success message for something that couldn't be saved.
+DatabaseSession = Annotated[AsyncSession, Depends(getDatabaseSession, scope="function")]
 
 # These read the "Authorization: Bearer ..." header of a request.
 userTokenHeader = HTTPBearer(scheme_name="Blog user token", auto_error=False)
 adminTokenHeader = HTTPBearer(scheme_name="Admin token", auto_error=False)
 
 
-def findCaller(
-    database: Session, oktaLogin: OktaLogin, authorization: HTTPAuthorizationCredentials | None
+async def findCaller(
+    database: AsyncSession, oktaLogin: OktaLogin, authorization: HTTPAuthorizationCredentials | None
 ) -> Account:
     """Check the token of a request and find the caller's account.
 
@@ -40,13 +47,13 @@ def findCaller(
     """
     if authorization is None:
         raise NotAuthenticatedError(INVALID_TOKEN_MESSAGE)
-    verifiedPerson = verifyAccessToken(oktaLogin, authorization.credentials)
-    return account_service.findOrCreateAccount(database, verifiedPerson)
+    verifiedPerson = await verifyAccessToken(oktaLogin, authorization.credentials)
+    return await AccountService(database).findOrCreateAccount(verifiedPerson)
 
 
-def requireUser(
+async def requireUser(
     database: DatabaseSession,
-    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(userTokenHeader)],
+    authorization: HTTPAuthorizationCredentials | None = Depends(userTokenHeader),
 ) -> Account:
     """Allow only blog users.
 
@@ -61,12 +68,12 @@ def requireUser(
         NotAuthenticatedError: If there is no valid blog user token.
         ServiceUnavailableError: If the user login isn't configured or Okta is unreachable.
     """
-    return findCaller(database, loadUserLogin(), authorization)
+    return await findCaller(database, loadUserLogin(), authorization)
 
 
-def requireAdmin(
+async def requireAdmin(
     database: DatabaseSession,
-    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(adminTokenHeader)],
+    authorization: HTTPAuthorizationCredentials | None = Depends(adminTokenHeader),
 ) -> Account:
     """Allow only administrators.
 
@@ -82,9 +89,61 @@ def requireAdmin(
         NotAllowedError: If the admin group is missing.
         ServiceUnavailableError: If the admin login isn't configured or Okta is unreachable.
     """
-    return findCaller(database, loadAdminLogin(), authorization)
+    return await findCaller(database, loadAdminLogin(), authorization)
 
 
-# An endpoint with a parameter of one of these types is protected.
-SignedInUser = Annotated[Account, Depends(requireUser)]
-SignedInAdmin = Annotated[Account, Depends(requireAdmin)]
+def getPostService(database: DatabaseSession) -> PostService:
+    """Create the post service for one request.
+
+    Args:
+        database: The database session.
+
+    Returns:
+        The post service.
+    """
+    return PostService(database)
+
+
+def getCommentService(database: DatabaseSession) -> CommentService:
+    """Create the comment service for one request.
+
+    Args:
+        database: The database session.
+
+    Returns:
+        The comment service.
+    """
+    return CommentService(database)
+
+
+def getImageService() -> ImageService:
+    """Create the image service for one request.
+
+    Returns:
+        The image service, which stores files in the media folder.
+    """
+    return ImageService(getSettings().media_root)
+
+
+def getUserSignInService(database: DatabaseSession) -> SignInService:
+    """Create the service for the blog user sign-in.
+
+    Args:
+        database: The database session.
+
+    Returns:
+        The sign-in service with the blog user login.
+    """
+    return SignInService(loadUserLogin(), database)
+
+
+def getAdminSignInService(database: DatabaseSession) -> SignInService:
+    """Create the service for the administrator sign-in.
+
+    Args:
+        database: The database session.
+
+    Returns:
+        The sign-in service with the administrator login.
+    """
+    return SignInService(loadAdminLogin(), database)

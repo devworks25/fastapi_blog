@@ -5,7 +5,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine
 
-from app.config import loadSettings
+from app.config import getSettings
 from app.models import Base
 
 if context.config.config_file_name and context.config.attributes.get("configureLogging", True):
@@ -17,7 +17,7 @@ targetMetadata = Base.metadata
 def migrateOffline() -> None:
     """Print the migration SQL without connecting to a database."""
     context.configure(
-        url=loadSettings().buildDatabaseUrl(), target_metadata=targetMetadata, literal_binds=True
+        url=getSettings().buildDatabaseUrl(), target_metadata=targetMetadata, literal_binds=True
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -30,7 +30,7 @@ def migrateOnline() -> None:
         sqlalchemy.exc.SQLAlchemyError: If the database refuses a change. The
             whole migration is then rolled back.
     """
-    engine = create_engine(loadSettings().buildDatabaseUrl())
+    engine = create_engine(getSettings().buildDatabaseUrl())
     with engine.connect() as connection:
         context.configure(connection=connection, target_metadata=targetMetadata)
         with context.begin_transaction():

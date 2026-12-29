@@ -22,7 +22,23 @@ class DatabaseResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class ErrorResponse(BaseModel):
-    """The body of every expected error."""
+class InvalidField(BaseModel):
+    """One invalid value of a request."""
 
-    detail: str
+    field: str
+    message: str
+
+
+class ErrorDetail(BaseModel):
+    """What went wrong."""
+
+    message: str
+    code: str
+    status: int
+    details: list[InvalidField] | None = None
+
+
+class ErrorResponse(BaseModel):
+    """The body of every error."""
+
+    error: ErrorDetail

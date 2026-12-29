@@ -9,6 +9,8 @@ import pytest
 from app.config import PROJECT_ROOT
 
 CAMEL_CASE = re.compile(r"[a-z][a-zA-Z0-9]*")
+# Python itself fixes the name of the method that sets up a new object.
+NAMES_FIXED_BY_PYTHON = ["__init__"]
 PYTHON_FILES = [
     *sorted((PROJECT_ROOT / "app").rglob("*.py")),
     *sorted((PROJECT_ROOT / "migrations").rglob("*.py")),
@@ -66,7 +68,11 @@ def describeGaps(function: ast.FunctionDef | ast.AsyncFunctionDef, isTest: bool)
     ]
     names = [argument.arg for argument in named if argument and argument.arg not in ("self", "cls")]
     gaps = [name for name in names if not re.search(rf"^\s*\**{name}: ", docstring, re.MULTILINE)]
-    returnsNothing = function.returns is None or ast.unparse(function.returns) in ("None", "Iterator[None]")
+    returnsNothing = function.returns is None or ast.unparse(function.returns) in (
+        "None",
+        "Iterator[None]",
+        "AsyncIterator[None]",
+    )
     if not returnsNothing and "Returns:" not in docstring and "Yields:" not in docstring:
         gaps.append("Returns")
     ownNodes = []
@@ -99,7 +105,7 @@ def testPythonFunctionsFollowRules(path: Path) -> None:
     """Every Python function has a camelCase name and a complete docstring."""
     problems = []
     for function in findFunctions(path):
-        if not CAMEL_CASE.fullmatch(function.name):
+        if not CAMEL_CASE.fullmatch(function.name) and function.name not in NAMES_FIXED_BY_PYTHON:
             problems.append(f"line {function.lineno}: rename {function.name}")
         gaps = describeGaps(function, function.name.startswith("test"))
         if gaps:

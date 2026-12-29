@@ -7,7 +7,7 @@ from typing import Any
 
 import jwt
 
-from app.auth.okta_client import downloadSigningKeys
+from app.auth.okta_client import OktaClient
 from app.auth.okta_logins import OktaLogin
 from app.exceptions import (
     NotAllowedError,
@@ -41,7 +41,7 @@ class SigningKeyCache:
     keysByIssuer: dict[str, dict[str, jwt.PyJWK]] = field(default_factory=dict)
     downloadTimes: dict[str, float] = field(default_factory=dict)
 
-    def findKey(self, oktaLogin: OktaLogin, keyId: str) -> jwt.PyJWK:
+    async def findKey(self, oktaLogin: OktaLogin, keyId: str) -> jwt.PyJWK:
         """Find the public key that belongs to a token.
 
         Args:
@@ -56,7 +56,7 @@ class SigningKeyCache:
             ServiceUnavailableError: If the keys can't be downloaded.
         """
         if self.needsDownload(oktaLogin.issuer, keyId):
-            self.keysByIssuer[oktaLogin.issuer] = downloadSigningKeys(oktaLogin)
+            self.keysByIssuer[oktaLogin.issuer] = await OktaClient(oktaLogin).downloadSigningKeys()
             self.downloadTimes[oktaLogin.issuer] = time.monotonic()
 
         signingKey = self.keysByIssuer[oktaLogin.issuer].get(keyId)
@@ -88,7 +88,9 @@ class SigningKeyCache:
 signingKeyCache = SigningKeyCache()
 
 
-def decodeToken(oktaLogin: OktaLogin, token: str, audience: str, requiredClaims: list[str]) -> dict[str, Any]:
+async def decodeToken(
+    oktaLogin: OktaLogin, token: str, audience: str, requiredClaims: list[str]
+) -> dict[str, Any]:
     """Check a token's signature, issuer, audience and expiry time.
 
     Args:
@@ -110,7 +112,7 @@ def decodeToken(oktaLogin: OktaLogin, token: str, audience: str, requiredClaims:
         tokenHeader = jwt.get_unverified_header(token)
         if tokenHeader.get("alg") != "RS256":
             raise NotAuthenticatedError(INVALID_TOKEN_MESSAGE)
-        signingKey = signingKeyCache.findKey(oktaLogin, str(tokenHeader.get("kid", "")))
+        signingKey = await signingKeyCache.findKey(oktaLogin, str(tokenHeader.get("kid", "")))
         return jwt.decode(
             token,
             signingKey,
@@ -124,7 +126,7 @@ def decodeToken(oktaLogin: OktaLogin, token: str, audience: str, requiredClaims:
         raise NotAuthenticatedError(INVALID_TOKEN_MESSAGE) from error
 
 
-def verifyAccessToken(oktaLogin: OktaLogin, accessToken: str) -> VerifiedPerson:
+async def verifyAccessToken(oktaLogin: OktaLogin, accessToken: str) -> VerifiedPerson:
     """Check an access token. Administrators must also be in the admin group.
 
     Args:
@@ -140,7 +142,7 @@ def verifyAccessToken(oktaLogin: OktaLogin, accessToken: str) -> VerifiedPerson:
         ServiceUnavailableError: If this login isn't configured or Okta is unreachable.
     """
     requiredClaims = ["exp", "iat", "iss", "aud", "sub", "cid", "uid"]
-    claims = decodeToken(oktaLogin, accessToken, oktaLogin.audience, requiredClaims)
+    claims = await decodeToken(oktaLogin, accessToken, oktaLogin.audience, requiredClaims)
 
     # "cid" is the client ID of the Okta application that asked for the token.
     if claims["cid"] != oktaLogin.clientId:
@@ -160,7 +162,7 @@ def verifyAccessToken(oktaLogin: OktaLogin, accessToken: str) -> VerifiedPerson:
     )
 
 
-def verifyIdToken(oktaLogin: OktaLogin, idToken: str, expectedNonce: str) -> str:
+async def verifyIdToken(oktaLogin: OktaLogin, idToken: str, expectedNonce: str) -> str:
     """Check the ID token that Okta returns at the end of a sign-in.
 
     Args:
@@ -177,7 +179,7 @@ def verifyIdToken(oktaLogin: OktaLogin, idToken: str, expectedNonce: str) -> str
         ServiceUnavailableError: If Okta is unreachable.
     """
     requiredClaims = ["exp", "iat", "iss", "aud", "sub", "nonce"]
-    claims = decodeToken(oktaLogin, idToken, oktaLogin.clientId, requiredClaims)
+    claims = await decodeToken(oktaLogin, idToken, oktaLogin.clientId, requiredClaims)
 
     receivedNonce = str(claims["nonce"])
     if not secrets.compare_digest(receivedNonce.encode(), expectedNonce.encode()):

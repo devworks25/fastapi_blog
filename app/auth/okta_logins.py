@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 
-from app.config import loadSettings
+from app.config import getSettings
 from app.models import AccountRole
 
 
@@ -53,7 +53,7 @@ def loadUserLogin() -> OktaLogin:
     Returns:
         The blog user login.
     """
-    settings = loadSettings()
+    settings = getSettings()
     return OktaLogin(
         role=AccountRole.user,
         issuer=settings.okta_user_issuer,
@@ -70,7 +70,7 @@ def loadAdminLogin() -> OktaLogin:
     Returns:
         The administrator login, which also requires the admin group.
     """
-    settings = loadSettings()
+    settings = getSettings()
     return OktaLogin(
         role=AccountRole.admin,
         issuer=settings.okta_admin_issuer,

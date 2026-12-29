@@ -18,6 +18,12 @@ Blog users and administrators share one application and one database, but have s
 
 ## UML models
 
+### Services and repositories
+
+Each endpoint calls one service. A service holds the rules and uses repositories, which hold the database queries.
+
+![Service and repository class model](uml/service-class-model.svg)
+
 ### Domain classes
 
 ![Domain class model](uml/domain-class-model.svg)

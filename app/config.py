@@ -17,7 +17,8 @@ class Settings(BaseSettings):
 
     blog_name: str = "FastAPI Blog"
     base_url: str = "http://localhost:8000"
-    frontend_url: str = ""
+    # Websites that may call the API from a browser, such as the React app.
+    allowed_origins: list[str] = []
     media_root: Path = PROJECT_ROOT / "media"
 
     db_host: str = "127.0.0.1"
@@ -25,6 +26,8 @@ class Settings(BaseSettings):
     db_name: str = "fastapi_blog"
     db_user: str = "fastapi_user"
     db_password: SecretStr = SecretStr("")
+    db_pool_size: int = Field(default=20, ge=1)
+    db_max_overflow: int = Field(default=10, ge=0)
 
     redis_url: SecretStr | None = None
     redis_host: str = "localhost"
@@ -57,7 +60,7 @@ class Settings(BaseSettings):
                 without the explicit opt-in.
         """
         self.base_url = self.base_url.rstrip("/")
-        self.frontend_url = self.frontend_url.rstrip("/")
+        self.allowed_origins = [origin.rstrip("/") for origin in self.allowed_origins]
         self.okta_user_issuer = self.okta_user_issuer.rstrip("/")
         self.okta_admin_issuer = self.okta_admin_issuer.rstrip("/")
 
@@ -98,7 +101,7 @@ class Settings(BaseSettings):
 
 # lru_cache remembers the result, so the settings are read only once.
 @lru_cache(maxsize=1)
-def loadSettings() -> Settings:
+def getSettings() -> Settings:
     """Load the settings once and reuse them.
 
     Returns:

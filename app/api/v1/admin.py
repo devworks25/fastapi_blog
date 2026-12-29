@@ -1,11 +1,16 @@
 """JSON endpoints for administrators. Every route requires an admin token."""
 
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, UploadFile, status
 
-from app.dependencies import DatabaseSession, SignedInAdmin, requireAdmin
-from app.models import Account, Comment, Post, PostStatus
+from app.dependencies import (
+    getCommentService,
+    getImageService,
+    getPostService,
+    requireAdmin,
+)
+from app.models import Account, PostStatus
 from app.schemas.account import ProfileResponse
 from app.schemas.comment import AdminCommentResponse, CommentListResponse
 from app.schemas.common import (
@@ -22,7 +27,9 @@ from app.schemas.post import (
     PostListResponse,
     PostResponse,
 )
-from app.services import comment_service, image_service, post_service
+from app.services.comment_service import CommentService
+from app.services.image_service import MAX_UPLOAD_BYTES, ImageService
+from app.services.post_service import PostService
 
 router = APIRouter(
     prefix="/admin",
@@ -33,7 +40,7 @@ router = APIRouter(
 
 
 @router.get("/me", response_model=ProfileResponse)
-def readAdminProfile(account: SignedInAdmin) -> Account:
+async def readAdminProfile(account: Account = Depends(requireAdmin)) -> Account:
     """Read the administrator's own profile.
 
     Args:
@@ -46,27 +53,26 @@ def readAdminProfile(account: SignedInAdmin) -> Account:
 
 
 @router.get("/posts", response_model=PostListResponse)
-def readAllPosts(
-    database: DatabaseSession,
+async def readAllPosts(
     page: PageNumber = 1,
     page_size: PageSize = 20,
     status: PostStatus | None = None,
     search: SearchText = "",
-) -> dict[str, Any]:
+    postService: PostService = Depends(getPostService),
+) -> PostListResponse:
     """List posts, drafts included.
 
     Args:
-        database: The database session.
         page: The page number, starting at 1.
         page_size: Posts per page.
         status: Only drafts or only published posts.
         search: Words to look for.
+        postService: Does the work.
 
     Returns:
         One page of posts.
     """
-    posts, total = post_service.fetchAllPosts(database, page, page_size, status, search)
-    return {"data": posts, "total": total, "page": page, "page_size": page_size}
+    return await postService.listAllPosts(page, page_size, status, search)
 
 
 @router.post(
@@ -75,13 +81,17 @@ def readAllPosts(
     status_code=status.HTTP_201_CREATED,
     responses={409: {"model": ErrorResponse}},
 )
-def writePost(database: DatabaseSession, account: SignedInAdmin, newPost: NewPostInput) -> Post:
+async def writePost(
+    newPost: NewPostInput,
+    account: Account = Depends(requireAdmin),
+    postService: PostService = Depends(getPostService),
+) -> PostResponse:
     """Create a draft, or publish at once.
 
     Args:
-        database: The database session.
-        account: The administrator.
         newPost: The post's content.
+        account: The administrator.
+        postService: Does the work.
 
     Returns:
         The new post.
@@ -90,16 +100,16 @@ def writePost(database: DatabaseSession, account: SignedInAdmin, newPost: NewPos
         ConflictError: If the slug is taken.
         InvalidInputError: If the slug or a tag has no letters or digits.
     """
-    return post_service.createPost(database, account, newPost, newPost.publish)
+    return await postService.createPost(account, newPost)
 
 
 @router.get("/posts/{postId}", response_model=PostResponse, responses={404: {"model": ErrorResponse}})
-def readAnyPost(database: DatabaseSession, postId: DatabaseId) -> Post:
+async def readAnyPost(postId: DatabaseId, postService: PostService = Depends(getPostService)) -> PostResponse:
     """Read a post, published or not.
 
     Args:
-        database: The database session.
         postId: The post ID.
+        postService: Does the work.
 
     Returns:
         The complete post.
@@ -107,7 +117,7 @@ def readAnyPost(database: DatabaseSession, postId: DatabaseId) -> Post:
     Raises:
         NotFoundError: If there is no such post.
     """
-    return post_service.fetchPost(database, postId)
+    return await postService.getPost(postId)
 
 
 @router.put(
@@ -115,13 +125,15 @@ def readAnyPost(database: DatabaseSession, postId: DatabaseId) -> Post:
     response_model=PostResponse,
     responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}},
 )
-def replacePost(database: DatabaseSession, postId: DatabaseId, postInput: PostInput) -> Post:
+async def replacePost(
+    postId: DatabaseId, postInput: PostInput, postService: PostService = Depends(getPostService)
+) -> PostResponse:
     """Replace a post's content without changing whether it is published.
 
     Args:
-        database: The database session.
         postId: The post ID.
         postInput: The new content.
+        postService: Does the work.
 
     Returns:
         The changed post.
@@ -131,18 +143,20 @@ def replacePost(database: DatabaseSession, postId: DatabaseId, postInput: PostIn
         ConflictError: If the slug is taken.
         InvalidInputError: If the slug or a tag has no letters or digits.
     """
-    return post_service.updatePost(database, postId, postInput)
+    return await postService.updatePost(postId, postInput)
 
 
 @router.post(
     "/posts/{postId}/publish", response_model=PostResponse, responses={404: {"model": ErrorResponse}}
 )
-def makePostPublic(database: DatabaseSession, postId: DatabaseId) -> Post:
+async def makePostPublic(
+    postId: DatabaseId, postService: PostService = Depends(getPostService)
+) -> PostResponse:
     """Publish a post.
 
     Args:
-        database: The database session.
         postId: The post ID.
+        postService: Does the work.
 
     Returns:
         The published post.
@@ -150,18 +164,20 @@ def makePostPublic(database: DatabaseSession, postId: DatabaseId) -> Post:
     Raises:
         NotFoundError: If there is no such post.
     """
-    return post_service.publishPost(database, postId)
+    return await postService.publishPost(postId)
 
 
 @router.post(
     "/posts/{postId}/unpublish", response_model=PostResponse, responses={404: {"model": ErrorResponse}}
 )
-def makePostDraft(database: DatabaseSession, postId: DatabaseId) -> Post:
+async def makePostDraft(
+    postId: DatabaseId, postService: PostService = Depends(getPostService)
+) -> PostResponse:
     """Turn a published post back into a draft.
 
     Args:
-        database: The database session.
         postId: The post ID.
+        postService: Does the work.
 
     Returns:
         The draft.
@@ -169,31 +185,34 @@ def makePostDraft(database: DatabaseSession, postId: DatabaseId) -> Post:
     Raises:
         NotFoundError: If there is no such post.
     """
-    return post_service.unpublishPost(database, postId)
+    return await postService.unpublishPost(postId)
 
 
 @router.delete(
     "/posts/{postId}", status_code=status.HTTP_204_NO_CONTENT, responses={404: {"model": ErrorResponse}}
 )
-def removePost(database: DatabaseSession, postId: DatabaseId) -> None:
+async def removePost(postId: DatabaseId, postService: PostService = Depends(getPostService)) -> None:
     """Delete a post and its comments permanently.
 
     Args:
-        database: The database session.
         postId: The post ID.
+        postService: Does the work.
 
     Raises:
         NotFoundError: If there is no such post.
     """
-    post_service.deletePost(database, postId)
+    await postService.deletePost(postId)
 
 
 @router.post("/images", response_model=ImageResponse, status_code=status.HTTP_201_CREATED)
-def uploadImage(file: Annotated[UploadFile, File()]) -> dict[str, str]:
+async def uploadImage(
+    file: Annotated[UploadFile, File()], imageService: ImageService = Depends(getImageService)
+) -> ImageResponse:
     """Store a cover image.
 
     Args:
         file: A JPEG, PNG or WebP image of up to 8 MB.
+        imageService: Does the work.
 
     Returns:
         The path to use as cover_image.
@@ -203,28 +222,27 @@ def uploadImage(file: Annotated[UploadFile, File()]) -> dict[str, str]:
         ServiceUnavailableError: If the image folder can't be written.
     """
     # One byte more than allowed is enough to notice that a file is too large.
-    imageBytes = file.file.read(image_service.MAX_UPLOAD_BYTES + 1)
-    return {"path": image_service.saveCoverImage(imageBytes)}
+    imageBytes = await file.read(MAX_UPLOAD_BYTES + 1)
+    return await imageService.saveCoverImage(imageBytes)
 
 
 @router.get("/comments", response_model=CommentListResponse)
-def readAllComments(
-    database: DatabaseSession,
+async def readAllComments(
     page: PageNumber = 1,
     page_size: PageSize = 30,
-) -> dict[str, Any]:
+    commentService: CommentService = Depends(getCommentService),
+) -> CommentListResponse:
     """List all comments, hidden ones included.
 
     Args:
-        database: The database session.
         page: The page number, starting at 1.
         page_size: Comments per page.
+        commentService: Does the work.
 
     Returns:
         One page of comments, newest first.
     """
-    comments, total = comment_service.fetchAllComments(database, page, page_size)
-    return {"data": comments, "total": total, "page": page, "page_size": page_size}
+    return await commentService.listAllComments(page, page_size)
 
 
 @router.post(
@@ -232,12 +250,14 @@ def readAllComments(
     response_model=AdminCommentResponse,
     responses={404: {"model": ErrorResponse}},
 )
-def hideComment(database: DatabaseSession, commentId: DatabaseId) -> Comment:
+async def hideComment(
+    commentId: DatabaseId, commentService: CommentService = Depends(getCommentService)
+) -> AdminCommentResponse:
     """Hide a comment from readers.
 
     Args:
-        database: The database session.
         commentId: The comment ID.
+        commentService: Does the work.
 
     Returns:
         The hidden comment.
@@ -245,7 +265,7 @@ def hideComment(database: DatabaseSession, commentId: DatabaseId) -> Comment:
     Raises:
         NotFoundError: If there is no such comment.
     """
-    return comment_service.setCommentHidden(database, commentId, True)
+    return await commentService.setCommentHidden(commentId, True)
 
 
 @router.post(
@@ -253,12 +273,14 @@ def hideComment(database: DatabaseSession, commentId: DatabaseId) -> Comment:
     response_model=AdminCommentResponse,
     responses={404: {"model": ErrorResponse}},
 )
-def showComment(database: DatabaseSession, commentId: DatabaseId) -> Comment:
+async def showComment(
+    commentId: DatabaseId, commentService: CommentService = Depends(getCommentService)
+) -> AdminCommentResponse:
     """Show a hidden comment again.
 
     Args:
-        database: The database session.
         commentId: The comment ID.
+        commentService: Does the work.
 
     Returns:
         The visible comment.
@@ -266,4 +288,4 @@ def showComment(database: DatabaseSession, commentId: DatabaseId) -> Comment:
     Raises:
         NotFoundError: If there is no such comment.
     """
-    return comment_service.setCommentHidden(database, commentId, False)
+    return await commentService.setCommentHidden(commentId, False)

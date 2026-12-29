@@ -16,7 +16,7 @@ router.include_router(auth.router)
 
 @router.get("/", include_in_schema=False)
 @router.get("/health", tags=["Health"])
-def reportHealth(database: DatabaseSession) -> JSONResponse:
+async def reportHealth(database: DatabaseSession) -> JSONResponse:
     """Report whether the database and Redis work.
 
     Args:
@@ -25,8 +25,8 @@ def reportHealth(database: DatabaseSession) -> JSONResponse:
     Returns:
         Status 200 when everything works, otherwise 503.
     """
-    databaseStatus = checkDatabase(database)
-    redisStatus = checkRedis()
+    databaseStatus = await checkDatabase(database)
+    redisStatus = await checkRedis()
     isHealthy = databaseStatus == "ok" and redisStatus == "ok"
     healthReport = {
         "status": "healthy" if isHealthy else "unhealthy",

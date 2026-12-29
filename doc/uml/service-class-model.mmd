@@ -1,0 +1,67 @@
+classDiagram
+    direction TB
+    class PostService {
+        +listPublishedPosts(page, pageSize, tagSlug, search) PostListResponse
+        +listAllPosts(page, pageSize, status, search) PostListResponse
+        +getPublishedPost(slug) PostResponse
+        +createPost(author, newPost) PostResponse
+        +updatePost(postId, postInput) PostResponse
+        +publishPost(postId) PostResponse
+        +unpublishPost(postId) PostResponse
+        +deletePost(postId)
+    }
+    class CommentService {
+        +listVisibleComments(slug) list
+        +listAllComments(page, pageSize) CommentListResponse
+        +createComment(account, slug, commentInput) CommentResponse
+        +deleteOwnComment(account, commentId)
+        +setCommentHidden(commentId, isHidden) AdminCommentResponse
+    }
+    class AccountService {
+        +findOrCreateAccount(verifiedPerson, name, email) Account
+    }
+    class ImageService {
+        +saveCoverImage(imageBytes) ImageResponse
+    }
+    class BaseRepository {
+        <<generic>>
+        +AsyncSession session
+        +getById(itemId) Model
+        +getPage(query, offset, limit) list
+        +count(query) int
+        +create(values) Model
+        +update(item, values) Model
+        +delete(item)
+    }
+    class PostRepository {
+        +getBySlug(slug) Post
+        +isSlugTaken(slug, exceptPostId) bool
+        +buildListQuery(status, tagSlug, search) Select
+    }
+    class TagRepository {
+        +getOrCreateTags(tagNamesBySlug) list
+        +getPublishedTags() list
+    }
+    class CommentRepository {
+        +getVisibleComments(postId) list
+        +buildModerationQuery() Select
+    }
+    class AccountRepository {
+        +getByOktaUser(role, issuer, oktaUserId) Account
+        +createOrUpdate(role, issuer, ...) Account
+    }
+    class DatabaseSessionManager {
+        +open(settings)
+        +close()
+        +session() AsyncSession
+    }
+    CommentService --> PostService : finds posts with
+    PostService --> PostRepository
+    PostService --> TagRepository
+    CommentService --> CommentRepository
+    AccountService --> AccountRepository
+    BaseRepository <|-- PostRepository
+    BaseRepository <|-- TagRepository
+    BaseRepository <|-- CommentRepository
+    BaseRepository <|-- AccountRepository
+    BaseRepository ..> DatabaseSessionManager : uses a session from

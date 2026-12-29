@@ -5,326 +5,345 @@ import unicodedata
 from datetime import UTC, datetime
 
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.exceptions import ConflictError, InvalidInputError, NotFoundError
 from app.models import Account, Post, PostStatus, Tag
-from app.repositories import post_repo
-from app.repositories.base import findById
-from app.schemas.post import PostInput
+from app.repositories.post_repo import PostRepository
+from app.repositories.tag_repo import TagRepository
+from app.schemas.post import (
+    NewPostInput,
+    PostInput,
+    PostListResponse,
+    PostResponse,
+    PostSummaryResponse,
+    TagWithCountResponse,
+)
 
 # A slug is the readable part of a post's web address, such as "my-first-post".
 MAX_SLUG_LENGTH = 180
 SLUG_TAKEN_MESSAGE = "Another post already uses this web address. Choose a different one."
 
 
-def fetchPublishedPosts(
-    database: Session, page: int, pageSize: int, tagSlug: str = "", search: str = ""
-) -> tuple[list[Post], int]:
-    """Read one page of the posts that readers can see.
-
-    Args:
-        database: The database session.
-        page: The page number, starting at 1.
-        pageSize: Posts per page.
-        tagSlug: Only posts with this tag, or an empty string.
-        search: Words to look for, or an empty string.
-
-    Returns:
-        The posts, newest first, and the total number of matches.
-    """
-    postsToSkip = (page - 1) * pageSize
-    return post_repo.listPosts(database, PostStatus.published, tagSlug, search.strip(), postsToSkip, pageSize)
-
-
-def fetchAllPosts(
-    database: Session, page: int, pageSize: int, status: PostStatus | None = None, search: str = ""
-) -> tuple[list[Post], int]:
-    """Read one page of posts for administrators, drafts included.
-
-    Args:
-        database: The database session.
-        page: The page number, starting at 1.
-        pageSize: Posts per page.
-        status: Only posts with this status, or None for all.
-        search: Words to look for, or an empty string.
-
-    Returns:
-        The posts, last edited first, and the total number of matches.
-    """
-    postsToSkip = (page - 1) * pageSize
-    return post_repo.listPosts(database, status, "", search.strip(), postsToSkip, pageSize)
-
-
-def fetchPublishedPost(database: Session, slug: str) -> Post:
-    """Read one post that readers can see.
-
-    Args:
-        database: The database session.
-        slug: The post's web address part.
-
-    Returns:
-        The published post.
-
-    Raises:
-        NotFoundError: If there is no such post or it is a draft.
-    """
-    post = post_repo.findPostBySlug(database, slug)
-    if post is None or post.status != PostStatus.published:
-        raise NotFoundError("This post doesn't exist or isn't published.")
-    return post
-
-
-def fetchPost(database: Session, postId: int) -> Post:
-    """Read any post for an administrator.
-
-    Args:
-        database: The database session.
-        postId: The post ID.
-
-    Returns:
-        The post, published or not.
-
-    Raises:
-        NotFoundError: If there is no such post.
-    """
-    post = findById(database, Post, postId)
-    if post is None:
-        raise NotFoundError("This post doesn't exist.")
-    return post
-
-
-def fetchPublishedTags(database: Session) -> list[tuple[Tag, int]]:
-    """List the tags readers can browse.
-
-    Args:
-        database: The database session.
-
-    Returns:
-        Each tag with its number of published posts.
-    """
-    return post_repo.listPublishedTags(database)
-
-
-def createPost(database: Session, author: Account, postInput: PostInput, publish: bool) -> Post:
-    """Create a post as a draft, or publish it at once.
-
-    Args:
-        database: The database session.
-        author: The administrator writing the post.
-        postInput: The post's content.
-        publish: Whether readers should see it immediately.
-
-    Returns:
-        The stored post.
-
-    Raises:
-        ConflictError: If the chosen slug is taken.
-        InvalidInputError: If the chosen slug or a tag has no letters or digits.
-    """
-    post = Post(author_account_id=author.id, author_name=author.display_name, status=PostStatus.draft.value)
-    if postInput.slug != "":
-        post.slug = checkChosenSlug(database, postInput.slug, None)
-    else:
-        post.slug = createUnusedSlug(database, postInput.title)
-    copyInputToPost(database, postInput, post)
-    if publish:
-        markAsPublished(post)
-    database.add(post)
-    return savePost(database, post)
-
-
-def updatePost(database: Session, postId: int, postInput: PostInput) -> Post:
-    """Replace a post's content. It stays a draft or published, as it was.
-
-    Args:
-        database: The database session.
-        postId: The post ID.
-        postInput: The new content.
-
-    Returns:
-        The stored post.
-
-    Raises:
-        NotFoundError: If there is no such post.
-        ConflictError: If the chosen slug is taken.
-        InvalidInputError: If the chosen slug or a tag has no letters or digits.
-    """
-    post = fetchPost(database, postId)
-    copyInputToPost(database, postInput, post)
-    # Without a new slug the post keeps its old one, so that links don't break.
-    if postInput.slug != "":
-        post.slug = checkChosenSlug(database, postInput.slug, post.id)
-    return savePost(database, post)
-
-
-def publishPost(database: Session, postId: int) -> Post:
-    """Make a post visible to readers.
-
-    Args:
-        database: The database session.
-        postId: The post ID.
-
-    Returns:
-        The published post.
-
-    Raises:
-        NotFoundError: If there is no such post.
-    """
-    post = fetchPost(database, postId)
-    markAsPublished(post)
-    return savePost(database, post)
-
-
-def unpublishPost(database: Session, postId: int) -> Post:
-    """Turn a published post back into a draft. Its comments are kept.
-
-    Args:
-        database: The database session.
-        postId: The post ID.
-
-    Returns:
-        The draft.
-
-    Raises:
-        NotFoundError: If there is no such post.
-    """
-    post = fetchPost(database, postId)
-    post.status = PostStatus.draft.value
-    return savePost(database, post)
-
-
-def deletePost(database: Session, postId: int) -> None:
-    """Delete a post and its comments permanently.
-
-    Args:
-        database: The database session.
-        postId: The post ID.
-
-    Raises:
-        NotFoundError: If there is no such post.
-    """
-    post = fetchPost(database, postId)
-    database.delete(post)
-    database.commit()
-
-
-def markAsPublished(post: Post) -> None:
-    """Set a post to published and keep its first publish date.
-
-    Args:
-        post: The post to change.
-    """
-    post.status = PostStatus.published.value
-    if post.published_at is None:
-        post.published_at = datetime.now(UTC)
-
-
-def copyInputToPost(database: Session, postInput: PostInput, post: Post) -> None:
-    """Copy the entered values to a post.
-
-    Args:
-        database: The database session.
-        postInput: The entered values.
-        post: The post to change.
-
-    Raises:
-        InvalidInputError: If a tag has no letters or digits.
-    """
-    post.tags = findOrCreateTags(database, postInput.tags)
-    post.title = postInput.title
-    post.content = postInput.content
-    post.summary = postInput.summary
-    post.cover_image = postInput.cover_image
-    # Without a new author name, the post keeps the one it has.
-    if postInput.author_name:
-        post.author_name = postInput.author_name
-
-
-def findOrCreateTags(database: Session, tagNames: list[str]) -> list[Tag]:
-    """Find the tags with these names and create the missing ones.
-
-    Args:
-        database: The database session.
-        tagNames: The entered tag names.
-
-    Returns:
-        The stored tags.
-
-    Raises:
-        InvalidInputError: If a name has no letters or digits.
-    """
-    tagNamesBySlug = {}
-    for tagName in tagNames:
-        tagSlug = createSlug(tagName)
-        if tagSlug == "":
-            raise InvalidInputError("Each tag needs at least one letter or digit.")
-        tagNamesBySlug[tagSlug] = tagName
-    return post_repo.saveTags(database, tagNamesBySlug)
-
-
-def checkChosenSlug(database: Session, chosenSlug: str, postId: int | None) -> str:
-    """Check a slug that the administrator entered.
-
-    Args:
-        database: The database session.
-        chosenSlug: The entered slug.
-        postId: The post being edited, or None for a new post.
-
-    Returns:
-        The slug in its tidy form.
-
-    Raises:
-        ConflictError: If another post uses the slug.
-        InvalidInputError: If the slug has no letters or digits.
-    """
-    slug = createSlug(chosenSlug)
-    if slug == "":
-        raise InvalidInputError("The web address needs at least one letter or digit.")
-    if post_repo.isSlugTaken(database, slug, postId):
-        raise ConflictError(SLUG_TAKEN_MESSAGE)
-    return slug
-
-
-def createUnusedSlug(database: Session, title: str) -> str:
-    """Make a slug from a title, with a number at the end if it is taken.
-
-    Args:
-        database: The database session.
-        title: The title of a new post.
-
-    Returns:
-        A slug that no other post uses.
-    """
-    titleSlug = createSlug(title) or "post"
-    slug = titleSlug
-    number = 2
-    while post_repo.isSlugTaken(database, slug, None):
-        slug = f"{titleSlug}-{number}"
-        number += 1
-    return slug
-
-
-def savePost(database: Session, post: Post) -> Post:
-    """Write a post to the database.
-
-    Args:
-        database: The database session.
-        post: The post to save.
-
-    Returns:
-        The stored post with its ID and dates.
-
-    Raises:
-        ConflictError: If another request took the slug a moment earlier.
-    """
-    try:
-        database.commit()
-    except IntegrityError as error:
-        database.rollback()
-        raise ConflictError(SLUG_TAKEN_MESSAGE) from error
-    database.refresh(post)
-    return post
+class PostService:
+    """Reads, writes and publishes posts."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        """Create the repositories that this service needs.
+
+        Args:
+            session: The database session.
+        """
+        self.postRepository = PostRepository(session)
+        self.tagRepository = TagRepository(session)
+
+    async def listPublishedPosts(
+        self, page: int, pageSize: int, tagSlug: str = "", search: str = ""
+    ) -> PostListResponse:
+        """Read one page of the posts that readers can see.
+
+        Args:
+            page: The page number, starting at 1.
+            pageSize: Posts per page.
+            tagSlug: Only posts with this tag, or an empty string.
+            search: Words to look for, or an empty string.
+
+        Returns:
+            The posts, newest first, and the total number of matches.
+        """
+        return await self.readPostPage(page, pageSize, PostStatus.published, tagSlug, search)
+
+    async def listAllPosts(
+        self, page: int, pageSize: int, status: PostStatus | None = None, search: str = ""
+    ) -> PostListResponse:
+        """Read one page of posts for administrators, drafts included.
+
+        Args:
+            page: The page number, starting at 1.
+            pageSize: Posts per page.
+            status: Only posts with this status, or None for all.
+            search: Words to look for, or an empty string.
+
+        Returns:
+            The posts, last edited first, and the total number of matches.
+        """
+        return await self.readPostPage(page, pageSize, status, "", search)
+
+    async def readPostPage(
+        self, page: int, pageSize: int, status: PostStatus | None, tagSlug: str, search: str
+    ) -> PostListResponse:
+        """Read one page of posts and count all matches.
+
+        Args:
+            page: The page number, starting at 1.
+            pageSize: Posts per page.
+            status: Only posts with this status, or None for all.
+            tagSlug: Only posts with this tag, or an empty string.
+            search: Words to look for, or an empty string.
+
+        Returns:
+            The page of posts.
+        """
+        query = self.postRepository.buildListQuery(status, tagSlug, search.strip())
+        posts = await self.postRepository.getPage(query, offset=(page - 1) * pageSize, limit=pageSize)
+        total = await self.postRepository.count(query)
+        summaries = [PostSummaryResponse.model_validate(post) for post in posts]
+        return PostListResponse(data=summaries, total=total, page=page, page_size=pageSize)
+
+    async def getPublishedPost(self, slug: str) -> PostResponse:
+        """Read one post that readers can see.
+
+        Args:
+            slug: The post's web address part.
+
+        Returns:
+            The published post.
+
+        Raises:
+            NotFoundError: If there is no such post or it is a draft.
+        """
+        post = await self.findPublishedPost(slug)
+        return PostResponse.model_validate(post)
+
+    async def getPost(self, postId: int) -> PostResponse:
+        """Read any post for an administrator.
+
+        Args:
+            postId: The post ID.
+
+        Returns:
+            The post, published or not.
+
+        Raises:
+            NotFoundError: If there is no such post.
+        """
+        post = await self.findPost(postId)
+        return PostResponse.model_validate(post)
+
+    async def listPublishedTags(self) -> list[TagWithCountResponse]:
+        """List the tags readers can browse.
+
+        Returns:
+            Each tag with its number of published posts, the most used first.
+        """
+        tags = []
+        for tag, postCount in await self.tagRepository.getPublishedTags():
+            tags.append(TagWithCountResponse(name=tag.name, slug=tag.slug, post_count=postCount))
+        return tags
+
+    async def createPost(self, author: Account, newPost: NewPostInput) -> PostResponse:
+        """Create a post as a draft, or publish it at once.
+
+        Args:
+            author: The administrator writing the post.
+            newPost: The post's content.
+
+        Returns:
+            The stored post.
+
+        Raises:
+            ConflictError: If the chosen slug is taken.
+            InvalidInputError: If the chosen slug or a tag has no letters or digits.
+        """
+        if newPost.slug != "":
+            slug = await self.checkChosenSlug(newPost.slug, None)
+        else:
+            slug = await self.createUnusedSlug(newPost.title)
+        tags = await self.findOrCreateTags(newPost.tags)
+        try:
+            post = await self.postRepository.create(
+                title=newPost.title,
+                slug=slug,
+                summary=newPost.summary,
+                content=newPost.content,
+                cover_image=newPost.cover_image,
+                tags=tags,
+                author_account_id=author.id,
+                author_name=newPost.author_name or author.display_name,
+                status=PostStatus.published.value if newPost.publish else PostStatus.draft.value,
+                published_at=datetime.now(UTC) if newPost.publish else None,
+            )
+        except IntegrityError as error:
+            # Another request took the slug a moment earlier.
+            raise ConflictError(SLUG_TAKEN_MESSAGE) from error
+        return PostResponse.model_validate(post)
+
+    async def updatePost(self, postId: int, postInput: PostInput) -> PostResponse:
+        """Replace a post's content. It stays a draft or published, as it was.
+
+        Args:
+            postId: The post ID.
+            postInput: The new content.
+
+        Returns:
+            The stored post.
+
+        Raises:
+            NotFoundError: If there is no such post.
+            ConflictError: If the chosen slug is taken.
+            InvalidInputError: If the chosen slug or a tag has no letters or digits.
+        """
+        post = await self.findPost(postId)
+        # Without a new slug the post keeps its old one, so that links don't break.
+        slug = post.slug
+        if postInput.slug != "":
+            slug = await self.checkChosenSlug(postInput.slug, post.id)
+        tags = await self.findOrCreateTags(postInput.tags)
+        try:
+            post = await self.postRepository.update(
+                post,
+                title=postInput.title,
+                slug=slug,
+                summary=postInput.summary,
+                content=postInput.content,
+                cover_image=postInput.cover_image,
+                tags=tags,
+                # Without a new author name, the post keeps the one it has.
+                author_name=postInput.author_name or post.author_name,
+            )
+        except IntegrityError as error:
+            # Another request took the slug a moment earlier.
+            raise ConflictError(SLUG_TAKEN_MESSAGE) from error
+        return PostResponse.model_validate(post)
+
+    async def publishPost(self, postId: int) -> PostResponse:
+        """Make a post visible to readers. It keeps its first publish date.
+
+        Args:
+            postId: The post ID.
+
+        Returns:
+            The published post.
+
+        Raises:
+            NotFoundError: If there is no such post.
+        """
+        post = await self.findPost(postId)
+        publishedAt = post.published_at or datetime.now(UTC)
+        post = await self.postRepository.update(
+            post, status=PostStatus.published.value, published_at=publishedAt
+        )
+        return PostResponse.model_validate(post)
+
+    async def unpublishPost(self, postId: int) -> PostResponse:
+        """Turn a published post back into a draft. Its comments are kept.
+
+        Args:
+            postId: The post ID.
+
+        Returns:
+            The draft.
+
+        Raises:
+            NotFoundError: If there is no such post.
+        """
+        post = await self.findPost(postId)
+        post = await self.postRepository.update(post, status=PostStatus.draft.value)
+        return PostResponse.model_validate(post)
+
+    async def deletePost(self, postId: int) -> None:
+        """Delete a post and its comments permanently.
+
+        Args:
+            postId: The post ID.
+
+        Raises:
+            NotFoundError: If there is no such post.
+        """
+        post = await self.findPost(postId)
+        await self.postRepository.delete(post)
+
+    async def findPost(self, postId: int) -> Post:
+        """Find a post that must exist.
+
+        Args:
+            postId: The post ID.
+
+        Returns:
+            The post from the database.
+
+        Raises:
+            NotFoundError: If there is no such post.
+        """
+        post = await self.postRepository.getById(postId)
+        if post is None:
+            raise NotFoundError("This post doesn't exist.")
+        return post
+
+    async def findPublishedPost(self, slug: str) -> Post:
+        """Find a post that readers must be able to see.
+
+        Args:
+            slug: The post's web address part.
+
+        Returns:
+            The post from the database.
+
+        Raises:
+            NotFoundError: If there is no such post or it is a draft.
+        """
+        post = await self.postRepository.getBySlug(slug)
+        if post is None or post.status != PostStatus.published:
+            raise NotFoundError("This post doesn't exist or isn't published.")
+        return post
+
+    async def findOrCreateTags(self, tagNames: list[str]) -> list[Tag]:
+        """Find the tags with these names and create the missing ones.
+
+        Args:
+            tagNames: The entered tag names.
+
+        Returns:
+            The stored tags.
+
+        Raises:
+            InvalidInputError: If a name has no letters or digits.
+        """
+        tagNamesBySlug = {}
+        for tagName in tagNames:
+            tagSlug = createSlug(tagName)
+            if tagSlug == "":
+                raise InvalidInputError("Each tag needs at least one letter or digit.")
+            tagNamesBySlug[tagSlug] = tagName
+        return await self.tagRepository.getOrCreateTags(tagNamesBySlug)
+
+    async def checkChosenSlug(self, chosenSlug: str, postId: int | None) -> str:
+        """Check a slug that the administrator entered.
+
+        Args:
+            chosenSlug: The entered slug.
+            postId: The post being edited, or None for a new post.
+
+        Returns:
+            The slug in its tidy form.
+
+        Raises:
+            ConflictError: If another post uses the slug.
+            InvalidInputError: If the slug has no letters or digits.
+        """
+        slug = createSlug(chosenSlug)
+        if slug == "":
+            raise InvalidInputError("The web address needs at least one letter or digit.")
+        if await self.postRepository.isSlugTaken(slug, postId):
+            raise ConflictError(SLUG_TAKEN_MESSAGE)
+        return slug
+
+    async def createUnusedSlug(self, title: str) -> str:
+        """Make a slug from a title, with a number at the end if it is taken.
+
+        Args:
+            title: The title of a new post.
+
+        Returns:
+            A slug that no other post uses.
+        """
+        titleSlug = createSlug(title) or "post"
+        slug = titleSlug
+        number = 2
+        while await self.postRepository.isSlugTaken(slug, None):
+            slug = f"{titleSlug}-{number}"
+            number += 1
+        return slug
 
 
 def createSlug(text: str) -> str:

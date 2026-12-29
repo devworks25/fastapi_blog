@@ -1,19 +1,21 @@
 """Sign-in endpoints for both logins. They answer with JSON, not with pages."""
 
-from fastapi import APIRouter, Request, status
+from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from app.auth.okta_logins import loadAdminLogin, loadUserLogin
-from app.auth.sign_in import finishSignIn, startSignIn
-from app.dependencies import DatabaseSession
+from app.auth.sign_in import SignInService
+from app.dependencies import getAdminSignInService, getUserSignInService
 from app.schemas.account import SignInResponse
 
 router = APIRouter(prefix="/auth", tags=["Sign-in"])
 
 
 @router.get("/user/login", status_code=status.HTTP_303_SEE_OTHER, response_class=RedirectResponse)
-def startUserSignIn() -> RedirectResponse:
+async def startUserSignIn(signInService: SignInService = Depends(getUserSignInService)) -> RedirectResponse:
     """Start the blog user sign-in. Open this address in a browser.
+
+    Args:
+        signInService: Does the work.
 
     Returns:
         The redirect to Okta.
@@ -21,12 +23,15 @@ def startUserSignIn() -> RedirectResponse:
     Raises:
         ServiceUnavailableError: If the login isn't configured or Redis is unreachable.
     """
-    return startSignIn(loadUserLogin())
+    return await signInService.startSignIn()
 
 
 @router.get("/admin/login", status_code=status.HTTP_303_SEE_OTHER, response_class=RedirectResponse)
-def startAdminSignIn() -> RedirectResponse:
+async def startAdminSignIn(signInService: SignInService = Depends(getAdminSignInService)) -> RedirectResponse:
     """Start the administrator sign-in. Open this address in a browser.
+
+    Args:
+        signInService: Does the work.
 
     Returns:
         The redirect to Okta.
@@ -34,21 +39,25 @@ def startAdminSignIn() -> RedirectResponse:
     Raises:
         ServiceUnavailableError: If the login isn't configured or Redis is unreachable.
     """
-    return startSignIn(loadAdminLogin())
+    return await signInService.startSignIn()
 
 
 @router.get("/user/callback", response_model=SignInResponse)
-def finishUserSignIn(
-    request: Request, database: DatabaseSession, code: str = "", state: str = "", error: str = ""
+async def finishUserSignIn(
+    request: Request,
+    code: str = "",
+    state: str = "",
+    error: str = "",
+    signInService: SignInService = Depends(getUserSignInService),
 ) -> JSONResponse:
     """Finish the blog user sign-in. Okta calls this address.
 
     Args:
         request: The callback request.
-        database: The database session.
         code: Okta's one-time code.
         state: The state value from the callback.
         error: Okta's error code, if any.
+        signInService: Does the work.
 
     Returns:
         An access token for the blog user endpoints.
@@ -57,21 +66,25 @@ def finishUserSignIn(
         LoginFailedError: If the sign-in can't be verified.
         ServiceUnavailableError: If Redis or Okta is unreachable.
     """
-    return finishSignIn(loadUserLogin(), request, database, code, state, error)
+    return await signInService.finishSignIn(request, code, state, error)
 
 
 @router.get("/admin/callback", response_model=SignInResponse)
-def finishAdminSignIn(
-    request: Request, database: DatabaseSession, code: str = "", state: str = "", error: str = ""
+async def finishAdminSignIn(
+    request: Request,
+    code: str = "",
+    state: str = "",
+    error: str = "",
+    signInService: SignInService = Depends(getAdminSignInService),
 ) -> JSONResponse:
     """Finish the administrator sign-in. Okta calls this address.
 
     Args:
         request: The callback request.
-        database: The database session.
         code: Okta's one-time code.
         state: The state value from the callback.
         error: Okta's error code, if any.
+        signInService: Does the work.
 
     Returns:
         An access token for the admin endpoints.
@@ -81,4 +94,4 @@ def finishAdminSignIn(
         NotAllowedError: If the admin group is missing.
         ServiceUnavailableError: If Redis or Okta is unreachable.
     """
-    return finishSignIn(loadAdminLogin(), request, database, code, state, error)
+    return await signInService.finishSignIn(request, code, state, error)

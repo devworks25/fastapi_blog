@@ -5,7 +5,7 @@ import time
 
 import jwt
 import pytest
-from fastapi.testclient import TestClient
+from httpx import AsyncClient
 
 from app.auth.okta_logins import loadAdminLogin, loadUserLogin
 from app.main import app
@@ -38,39 +38,41 @@ def testAdminOperationsAreFound() -> None:
 
 
 @pytest.mark.parametrize(("method", "path"), ADMIN_OPERATIONS)
-def testAdminApiRejectsUserToken(
-    client: TestClient, userHeaders: dict[str, str], method: str, path: str
+async def testAdminApiRejectsUserToken(
+    client: AsyncClient, userHeaders: dict[str, str], method: str, path: str
 ) -> None:
     """A valid blog user token gets 401 on every admin operation."""
-    assert client.request(method, path, headers=userHeaders).status_code == 401
+    assert (await client.request(method, path, headers=userHeaders)).status_code == 401
 
 
 @pytest.mark.parametrize(("method", "path"), ADMIN_OPERATIONS)
-def testAdminApiRejectsAnonymous(client: TestClient, method: str, path: str) -> None:
+async def testAdminApiRejectsAnonymous(client: AsyncClient, method: str, path: str) -> None:
     """No token gets 401 and names the expected scheme."""
-    response = client.request(method, path)
+    response = await client.request(method, path)
     assert response.status_code == 401
     assert response.headers["www-authenticate"] == "Bearer"
 
 
 @pytest.mark.parametrize(("method", "path"), ADMIN_OPERATIONS)
-def testAdminApiRequiresGroup(client: TestClient, okta: FakeOkta, method: str, path: str) -> None:
+async def testAdminApiRequiresGroup(client: AsyncClient, okta: FakeOkta, method: str, path: str) -> None:
     """An admin-server token without the admin group gets 403."""
     token = okta.createAccessToken(loadAdminLogin(), groups=["Everyone"])
-    assert client.request(method, path, headers={"Authorization": f"Bearer {token}"}).status_code == 403
+    assert (
+        await client.request(method, path, headers={"Authorization": f"Bearer {token}"})
+    ).status_code == 403
 
 
-def testUserApiRejectsAdminToken(client: TestClient, adminHeaders: dict[str, str]) -> None:
+async def testUserApiRejectsAdminToken(client: AsyncClient, adminHeaders: dict[str, str]) -> None:
     """The separation also holds in the other direction."""
-    assert client.get("/api/v1/me", headers=adminHeaders).status_code == 401
+    assert (await client.get("/api/v1/me", headers=adminHeaders)).status_code == 401
 
 
-def testValidTokensAreAccepted(
-    client: TestClient, userHeaders: dict[str, str], adminHeaders: dict[str, str]
+async def testValidTokensAreAccepted(
+    client: AsyncClient, userHeaders: dict[str, str], adminHeaders: dict[str, str]
 ) -> None:
     """Each token works in its own area."""
-    assert client.get("/api/v1/me", headers=userHeaders).json()["role"] == "user"
-    assert client.get("/api/v1/admin/me", headers=adminHeaders).json()["role"] == "admin"
+    assert (await client.get("/api/v1/me", headers=userHeaders)).json()["role"] == "user"
+    assert (await client.get("/api/v1/admin/me", headers=adminHeaders)).json()["role"] == "admin"
 
 
 @pytest.mark.parametrize(
@@ -87,20 +89,24 @@ def testValidTokensAreAccepted(
         {"signingIssuer": "https://okta.test/oauth2/users"},
     ],
 )
-def testAdminApiRejectsAlteredTokens(client: TestClient, okta: FakeOkta, changes: dict) -> None:
+async def testAdminApiRejectsAlteredTokens(client: AsyncClient, okta: FakeOkta, changes: dict) -> None:
     """Every single wrong claim is enough to reject a token that has the admin group."""
     token = okta.createAccessToken(loadAdminLogin(), **changes)
-    assert client.get("/api/v1/admin/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+    assert (
+        await client.get("/api/v1/admin/me", headers={"Authorization": f"Bearer {token}"})
+    ).status_code == 401
 
 
 @pytest.mark.parametrize("groups", ["blog-admins", ["blog-admins-former"], [], None])
-def testGroupMustMatchExactly(client: TestClient, okta: FakeOkta, groups: object) -> None:
+async def testGroupMustMatchExactly(client: AsyncClient, okta: FakeOkta, groups: object) -> None:
     """Text, similar names and missing claims don't count as membership."""
     token = okta.createAccessToken(loadAdminLogin(), groups=groups)
-    assert client.get("/api/v1/admin/me", headers={"Authorization": f"Bearer {token}"}).status_code == 403
+    assert (
+        await client.get("/api/v1/admin/me", headers={"Authorization": f"Bearer {token}"})
+    ).status_code == 403
 
 
-def testOtherAlgorithmsAreRejected(client: TestClient) -> None:
+async def testOtherAlgorithmsAreRejected(client: AsyncClient) -> None:
     """Unsigned and shared-secret tokens never pass."""
     oktaLogin = loadAdminLogin()
     claims = {
@@ -118,10 +124,12 @@ def testOtherAlgorithmsAreRejected(client: TestClient) -> None:
         jwt.encode(claims, "a" * 32, algorithm="HS256", headers={"kid": "key-admin"}),
         "not-a-token",
     ):
-        assert client.get("/api/v1/admin/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+        assert (
+            await client.get("/api/v1/admin/me", headers={"Authorization": f"Bearer {token}"})
+        ).status_code == 401
 
 
-def testUnknownKeysDoNotFloodOkta(client: TestClient, okta: FakeOkta) -> None:
+async def testUnknownKeysDoNotFloodOkta(client: AsyncClient, okta: FakeOkta) -> None:
     """Made-up key IDs cause at most one extra key download."""
     oktaLogin = loadUserLogin()
     token = okta.createAccessToken(oktaLogin)
@@ -130,13 +138,13 @@ def testUnknownKeysDoNotFloodOkta(client: TestClient, okta: FakeOkta) -> None:
         {"a": 1}, okta.keys[oktaLogin.issuer], algorithm="RS256", headers={**header, "kid": "unknown"}
     )
     for attempt in range(5):
-        assert client.get("/api/v1/me", headers={"Authorization": f"Bearer {forged}"}).status_code == 401, (
-            attempt
-        )
+        assert (
+            await client.get("/api/v1/me", headers={"Authorization": f"Bearer {forged}"})
+        ).status_code == 401, attempt
     assert okta.keyDownloads == 1
 
 
-def testOktaOutageIsReported(client: TestClient, okta: FakeOkta, userHeaders: dict[str, str]) -> None:
+async def testOktaOutageIsReported(client: AsyncClient, okta: FakeOkta, userHeaders: dict[str, str]) -> None:
     """An unreachable Okta gives 503, not a false rejection."""
     okta.isReachable = False
-    assert client.get("/api/v1/me", headers=userHeaders).status_code == 503
+    assert (await client.get("/api/v1/me", headers=userHeaders)).status_code == 503

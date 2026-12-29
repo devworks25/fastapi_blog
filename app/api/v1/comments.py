@@ -1,12 +1,12 @@
 """Endpoints for reading, writing and deleting comments."""
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 
-from app.dependencies import DatabaseSession, SignedInUser
-from app.models import Comment
+from app.dependencies import getCommentService, requireUser
+from app.models import Account
 from app.schemas.comment import CommentInput, CommentResponse
 from app.schemas.common import DatabaseId, ErrorResponse
-from app.services import comment_service
+from app.services.comment_service import CommentService
 
 router = APIRouter(tags=["Comments"])
 
@@ -14,12 +14,14 @@ router = APIRouter(tags=["Comments"])
 @router.get(
     "/posts/{slug}/comments", response_model=list[CommentResponse], responses={404: {"model": ErrorResponse}}
 )
-def readComments(database: DatabaseSession, slug: str) -> list[Comment]:
+async def readComments(
+    slug: str, commentService: CommentService = Depends(getCommentService)
+) -> list[CommentResponse]:
     """List the visible comments on a published post.
 
     Args:
-        database: The database session.
         slug: The post's web address part.
+        commentService: Does the work.
 
     Returns:
         The comments, oldest first.
@@ -27,7 +29,7 @@ def readComments(database: DatabaseSession, slug: str) -> list[Comment]:
     Raises:
         NotFoundError: If the post doesn't exist or is a draft.
     """
-    return comment_service.fetchVisibleComments(database, slug)
+    return await commentService.listVisibleComments(slug)
 
 
 @router.post(
@@ -36,16 +38,19 @@ def readComments(database: DatabaseSession, slug: str) -> list[Comment]:
     status_code=status.HTTP_201_CREATED,
     responses={401: {"model": ErrorResponse}, 404: {"model": ErrorResponse}},
 )
-def writeComment(
-    database: DatabaseSession, account: SignedInUser, slug: str, commentInput: CommentInput
-) -> Comment:
+async def writeComment(
+    slug: str,
+    commentInput: CommentInput,
+    account: Account = Depends(requireUser),
+    commentService: CommentService = Depends(getCommentService),
+) -> CommentResponse:
     """Add a comment as the signed-in blog user.
 
     Args:
-        database: The database session.
-        account: The caller.
         slug: The post's web address part.
         commentInput: The comment text.
+        account: The caller.
+        commentService: Does the work.
 
     Returns:
         The new comment.
@@ -54,7 +59,7 @@ def writeComment(
         NotAuthenticatedError: If the caller has no valid blog user token.
         NotFoundError: If the post doesn't exist or is a draft.
     """
-    return comment_service.addComment(database, account, slug, commentInput)
+    return await commentService.createComment(account, slug, commentInput)
 
 
 @router.delete(
@@ -62,17 +67,21 @@ def writeComment(
     status_code=status.HTTP_204_NO_CONTENT,
     responses={401: {"model": ErrorResponse}, 403: {"model": ErrorResponse}, 404: {"model": ErrorResponse}},
 )
-def removeComment(database: DatabaseSession, account: SignedInUser, commentId: DatabaseId) -> None:
+async def removeComment(
+    commentId: DatabaseId,
+    account: Account = Depends(requireUser),
+    commentService: CommentService = Depends(getCommentService),
+) -> None:
     """Delete one of the caller's own comments.
 
     Args:
-        database: The database session.
-        account: The caller.
         commentId: The comment ID.
+        account: The caller.
+        commentService: Does the work.
 
     Raises:
         NotAuthenticatedError: If the caller has no valid blog user token.
         NotAllowedError: If someone else wrote the comment.
         NotFoundError: If there is no such comment.
     """
-    comment_service.deleteOwnComment(database, account, commentId)
+    await commentService.deleteOwnComment(account, commentId)

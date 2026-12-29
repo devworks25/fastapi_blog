@@ -1,12 +1,11 @@
 """The optional chat assistant, with stand-ins for OpenAI and Tavily."""
 
-from collections.abc import Iterator
+from collections.abc import AsyncIterator
 from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
-from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
+from httpx import AsyncClient
 
 pytest.importorskip("langchain_chroma", reason="Install the chat packages to test the chat assistant")
 
@@ -15,9 +14,10 @@ from langchain_core.messages import AIMessage  # noqa: E402
 
 from app.api.v1 import chat  # noqa: E402
 from app.auth.okta_logins import loadUserLogin  # noqa: E402
-from app.exceptions import registerErrorHandlers  # noqa: E402
+from app.exceptions import registerExceptionHandlers  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services import chat_service, faq_service  # noqa: E402
+from tests.conftest import openTestClient  # noqa: E402
 from tests.fake_okta import FakeOkta  # noqa: E402
 
 
@@ -38,18 +38,18 @@ class EchoAgent:
 
 
 @pytest.fixture
-def chatClient(
+async def chatClient(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path_factory: pytest.TempPathFactory,
-    database: Session,
+    emptyDatabase: None,
     okta: FakeOkta,
-) -> Iterator[TestClient]:
+) -> AsyncIterator[AsyncClient]:
     """Start the chat routes with a temporary index and stand-ins for paid services.
 
     Args:
         monkeypatch: Pytest's patching helper.
         tmp_path_factory: Pytest's folder helper.
-        database: An empty database.
+        emptyDatabase: Empties the tables.
         okta: The fake Okta.
 
     Yields:
@@ -85,9 +85,9 @@ def chatClient(
     monkeypatch.setattr(chat_service, "buildAgent", openAgent)
     faq_service.openVectorStore.cache_clear()
     application = FastAPI()
-    registerErrorHandlers(application)
+    registerExceptionHandlers(application)
     application.include_router(chat.router, prefix="/api/v1")
-    with TestClient(application) as client:
+    async with openTestClient(application) as client:
         yield client
     faq_service.openVectorStore.cache_clear()
 
@@ -97,38 +97,39 @@ def testChatIsOffByDefault() -> None:
     assert not [path for path in app.openapi()["paths"] if "chat" in path]
 
 
-def testChatNeedsUserToken(chatClient: TestClient, adminHeaders: dict[str, str]) -> None:
+async def testChatNeedsUserToken(chatClient: AsyncClient, adminHeaders: dict[str, str]) -> None:
     """Anonymous callers can't spend OpenAI credit."""
-    assert chatClient.post("/api/v1/chat", json={"question": "Hi"}).status_code == 401
-    assert chatClient.post("/api/v1/chat", json={"question": "Hi"}, headers=adminHeaders).status_code == 401
+    assert (await chatClient.post("/api/v1/chat", json={"question": "Hi"})).status_code == 401
+    assert (
+        await chatClient.post("/api/v1/chat", json={"question": "Hi"}, headers=adminHeaders)
+    ).status_code == 401
 
 
-def testConversationsArePrivate(chatClient: TestClient, okta: FakeOkta, userHeaders: dict[str, str]) -> None:
+async def testConversationsArePrivate(
+    chatClient: AsyncClient, okta: FakeOkta, userHeaders: dict[str, str]
+) -> None:
     """Follow-ups see earlier messages, but another person with the same ID doesn't."""
-    first = chatClient.post("/api/v1/chat", json={"question": "Returns?"}, headers=userHeaders).json()
+    first = (await chatClient.post("/api/v1/chat", json={"question": "Returns?"}, headers=userHeaders)).json()
     assert first["answer"] == "Read 3 messages"
     assert first["sources"] == [{"filename": "test_policy.txt", "page": None}]
     followUp = {"question": "And receipts?", "session_id": first["session_id"]}
-    assert (
-        chatClient.post("/api/v1/chat", json=followUp, headers=userHeaders).json()["answer"]
-        == "Read 5 messages"
-    )
+    assert (await chatClient.post("/api/v1/chat", json=followUp, headers=userHeaders)).json()[
+        "answer"
+    ] == "Read 5 messages"
 
     otherToken = okta.createAccessToken(loadUserLogin(), "00u2")
     otherHeaders = {"Authorization": f"Bearer {otherToken}"}
-    assert (
-        chatClient.post("/api/v1/chat", json=followUp, headers=otherHeaders).json()["answer"]
-        == "Read 3 messages"
-    )
+    assert (await chatClient.post("/api/v1/chat", json=followUp, headers=otherHeaders)).json()[
+        "answer"
+    ] == "Read 3 messages"
 
     for headers in (userHeaders, otherHeaders):
         ending = {"session_id": first["session_id"]}
-        assert chatClient.post("/api/v1/chat/end", json=ending, headers=headers).status_code == 204
-    assert (
-        chatClient.post("/api/v1/chat", json=followUp, headers=userHeaders).json()["answer"]
-        == "Read 3 messages"
-    )
-    chatClient.post("/api/v1/chat/end", json=ending, headers=userHeaders)
+        assert (await chatClient.post("/api/v1/chat/end", json=ending, headers=headers)).status_code == 204
+    assert (await chatClient.post("/api/v1/chat", json=followUp, headers=userHeaders)).json()[
+        "answer"
+    ] == "Read 3 messages"
+    await chatClient.post("/api/v1/chat/end", json=ending, headers=userHeaders)
 
 
 def testSamplePdfsAreReadable(monkeypatch: pytest.MonkeyPatch) -> None:

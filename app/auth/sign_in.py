@@ -9,16 +9,14 @@ from dataclasses import dataclass
 import redis
 from fastapi import Request, status
 from fastapi.responses import JSONResponse, RedirectResponse
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.okta_client import (
+    OktaClient,
     OktaTokens,
-    buildSignInUrl,
-    exchangeCodeForTokens,
-    fetchProfile,
 )
 from app.auth.okta_logins import OktaLogin
-from app.config import loadSettings
+from app.config import getSettings
 from app.core.security import VerifiedPerson, verifyAccessToken, verifyIdToken
 from app.database import openRedis
 from app.exceptions import (
@@ -26,9 +24,8 @@ from app.exceptions import (
     NotAuthenticatedError,
     ServiceUnavailableError,
 )
-from app.models import AccountRole
 from app.schemas.account import SignInResponse
-from app.services import account_service
+from app.services.account_service import AccountService
 
 logger = logging.getLogger(__name__)
 
@@ -64,196 +61,188 @@ def createLoginAttempt() -> LoginAttempt:
     )
 
 
-def buildRedisKey(role: AccountRole, state: str) -> str:
-    """Build the name under which Redis stores a sign-in.
+class SignInService:
+    """Runs the sign-in of one of the two logins, from the first redirect to the finished token."""
 
-    Args:
-        role: The login, so that user and admin sign-ins never mix.
-        state: The state value of the sign-in.
+    def __init__(self, oktaLogin: OktaLogin, session: AsyncSession) -> None:
+        """Create what a sign-in needs.
 
-    Returns:
-        The Redis key.
-    """
-    return f"blog:login:{role.value}:{state}"
+        Args:
+            oktaLogin: The login to use.
+            session: The database session.
+        """
+        self.oktaLogin = oktaLogin
+        self.oktaClient = OktaClient(oktaLogin)
+        self.accountService = AccountService(session)
 
+    async def startSignIn(self) -> RedirectResponse:
+        """Remember a new sign-in and send the browser to Okta.
 
-def saveLoginAttempt(role: AccountRole, loginAttempt: LoginAttempt) -> None:
-    """Remember a started sign-in for ten minutes.
+        Returns:
+            The redirect to Okta.
 
-    Args:
-        role: The login being used.
-        loginAttempt: The sign-in to remember.
+        Raises:
+            ServiceUnavailableError: If this login isn't configured or Redis is unreachable.
+        """
+        if not self.oktaLogin.canStartSignIn():
+            raise ServiceUnavailableError(f"The {self.oktaLogin.role.value} login isn't configured yet.")
 
-    Raises:
-        ServiceUnavailableError: If Redis can't be reached.
-    """
-    redisKey = buildRedisKey(role, loginAttempt.state)
-    savedText = json.dumps({"nonce": loginAttempt.nonce, "codeVerifier": loginAttempt.codeVerifier})
-    try:
-        openRedis().set(redisKey, savedText, ex=LOGIN_ATTEMPT_SECONDS)
-    except redis.RedisError as error:
-        raise ServiceUnavailableError(REDIS_ERROR_MESSAGE) from error
+        loginAttempt = createLoginAttempt()
+        await self.saveLoginAttempt(loginAttempt)
 
+        signInUrl = self.oktaClient.buildSignInUrl(
+            loginAttempt.state, loginAttempt.nonce, loginAttempt.codeVerifier
+        )
+        response = RedirectResponse(signInUrl, status.HTTP_303_SEE_OTHER)
+        # The cookie ties this sign-in to this browser. It never gives access to anything.
+        response.set_cookie(
+            key=self.buildCookieName(),
+            value=loginAttempt.state,
+            path=self.buildCookiePath(),
+            max_age=LOGIN_ATTEMPT_SECONDS,
+            httponly=True,
+            secure=getSettings().usesHttps(),
+            samesite="lax",
+        )
+        return response
 
-def takeLoginAttempt(role: AccountRole, state: str) -> LoginAttempt | None:
-    """Read a started sign-in and delete it, so that it works only once.
+    async def finishSignIn(self, request: Request, code: str, state: str, oktaError: str) -> JSONResponse:
+        """Check Okta's answer and return an access token for this login.
 
-    Args:
-        role: The login being used.
-        state: The state value that Okta sent back.
+        Args:
+            request: The callback request.
+            code: Okta's one-time code.
+            state: The state value that Okta sent back.
+            oktaError: Okta's error code. Empty when the sign-in worked.
 
-    Returns:
-        The sign-in, or None if it is unknown, too old or already used.
+        Returns:
+            The access token and who it belongs to.
 
-    Raises:
-        ServiceUnavailableError: If Redis can't be reached.
-    """
-    try:
-        savedText = openRedis().getdel(buildRedisKey(role, state))
-    except redis.RedisError as error:
-        raise ServiceUnavailableError(REDIS_ERROR_MESSAGE) from error
+        Raises:
+            LoginFailedError: If the sign-in is unknown, already used, from
+                another browser, refused by Okta or can't be verified.
+            NotAllowedError: If an administrator lacks the required group.
+            ServiceUnavailableError: If Redis or Okta is unreachable.
+        """
+        # Step 1: the answer must belong to a sign-in that this browser started.
+        cookieState = request.cookies.get(self.buildCookieName(), "")
+        if state == "" or not secrets.compare_digest(cookieState.encode(), state.encode()):
+            raise LoginFailedError(START_AGAIN_MESSAGE)
+        loginAttempt = await self.takeLoginAttempt(state)
+        if loginAttempt is None:
+            raise LoginFailedError(START_AGAIN_MESSAGE)
 
-    if savedText is None:
-        return None
-    savedValues = json.loads(savedText)
-    return LoginAttempt(state=state, nonce=savedValues["nonce"], codeVerifier=savedValues["codeVerifier"])
+        # Step 2: Okta must have accepted the person.
+        if oktaError != "" or code == "":
+            logger.warning("Okta refused a %s sign-in: %r", self.oktaLogin.role.value, oktaError[:80])
+            raise LoginFailedError(REFUSED_MESSAGE)
 
+        # Step 3: get the tokens and check them.
+        oktaTokens = await self.oktaClient.exchangeCodeForTokens(code, loginAttempt.codeVerifier)
+        verifiedPerson = await self.checkTokens(oktaTokens, loginAttempt.nonce)
 
-def startSignIn(oktaLogin: OktaLogin) -> RedirectResponse:
-    """Remember a new sign-in and send the browser to Okta.
+        # Step 4: save the account.
+        profile = await self.oktaClient.fetchProfile(oktaTokens.accessToken, verifiedPerson.oktaUserId)
+        account = await self.accountService.findOrCreateAccount(verifiedPerson, profile.name, profile.email)
 
-    Args:
-        oktaLogin: The login to use.
+        # Step 5: return the token.
+        secondsLeft = verifiedPerson.tokenExpiresAt - int(time.time())
+        signInResponse = SignInResponse(
+            access_token=oktaTokens.accessToken,
+            expires_in=max(secondsLeft, 0),
+            role=account.role,
+            display_name=account.display_name,
+        )
+        response = JSONResponse(signInResponse.model_dump())
+        response.delete_cookie(self.buildCookieName(), path=self.buildCookiePath())
+        return response
 
-    Returns:
-        The redirect to Okta.
+    async def checkTokens(self, oktaTokens: OktaTokens, expectedNonce: str) -> VerifiedPerson:
+        """Check that both tokens are valid and belong to the same person.
 
-    Raises:
-        ServiceUnavailableError: If this login isn't configured or Redis is unreachable.
-    """
-    if not oktaLogin.canStartSignIn():
-        raise ServiceUnavailableError(f"The {oktaLogin.role.value} login isn't configured yet.")
+        Args:
+            oktaTokens: The tokens from Okta.
+            expectedNonce: The one-time value created when the sign-in started.
 
-    loginAttempt = createLoginAttempt()
-    saveLoginAttempt(oktaLogin.role, loginAttempt)
+        Returns:
+            The person who signed in.
 
-    signInUrl = buildSignInUrl(oktaLogin, loginAttempt.state, loginAttempt.nonce, loginAttempt.codeVerifier)
-    response = RedirectResponse(signInUrl, status.HTTP_303_SEE_OTHER)
-    # The cookie ties this sign-in to this browser. It never gives access to anything.
-    response.set_cookie(
-        key=buildCookieName(oktaLogin),
-        value=loginAttempt.state,
-        path=buildCookiePath(oktaLogin),
-        max_age=LOGIN_ATTEMPT_SECONDS,
-        httponly=True,
-        secure=loadSettings().usesHttps(),
-        samesite="lax",
-    )
-    return response
+        Raises:
+            LoginFailedError: If a token is invalid.
+            NotAllowedError: If an administrator lacks the required group.
+            ServiceUnavailableError: If Okta is unreachable.
+        """
+        try:
+            signedInUserId = await verifyIdToken(self.oktaLogin, oktaTokens.idToken, expectedNonce)
+            verifiedPerson = await verifyAccessToken(self.oktaLogin, oktaTokens.accessToken)
+        except NotAuthenticatedError as error:
+            logger.warning("A %s sign-in returned an invalid token", self.oktaLogin.role.value)
+            raise LoginFailedError(NOT_VERIFIED_MESSAGE) from error
+        if signedInUserId != verifiedPerson.oktaUserId:
+            raise LoginFailedError(NOT_VERIFIED_MESSAGE)
+        return verifiedPerson
 
+    async def saveLoginAttempt(self, loginAttempt: LoginAttempt) -> None:
+        """Remember a started sign-in for ten minutes.
 
-def buildCookieName(oktaLogin: OktaLogin) -> str:
-    """Name the cookie of a started sign-in.
+        Args:
+            loginAttempt: The sign-in to remember.
 
-    Args:
-        oktaLogin: The login being used.
+        Raises:
+            ServiceUnavailableError: If Redis can't be reached.
+        """
+        redisKey = self.buildRedisKey(loginAttempt.state)
+        savedText = json.dumps({"nonce": loginAttempt.nonce, "codeVerifier": loginAttempt.codeVerifier})
+        try:
+            await openRedis().set(redisKey, savedText, ex=LOGIN_ATTEMPT_SECONDS)
+        except redis.RedisError as error:
+            raise ServiceUnavailableError(REDIS_ERROR_MESSAGE) from error
 
-    Returns:
-        The cookie name.
-    """
-    return f"blog_{oktaLogin.role.value}_login"
+    async def takeLoginAttempt(self, state: str) -> LoginAttempt | None:
+        """Read a started sign-in and delete it, so that it works only once.
 
+        Args:
+            state: The state value that Okta sent back.
 
-def buildCookiePath(oktaLogin: OktaLogin) -> str:
-    """Limit the cookie to the addresses of one login.
+        Returns:
+            The sign-in, or None if it is unknown, too old or already used.
 
-    Args:
-        oktaLogin: The login being used.
+        Raises:
+            ServiceUnavailableError: If Redis can't be reached.
+        """
+        try:
+            savedText = await openRedis().getdel(self.buildRedisKey(state))
+        except redis.RedisError as error:
+            raise ServiceUnavailableError(REDIS_ERROR_MESSAGE) from error
 
-    Returns:
-        The cookie path.
-    """
-    return f"/auth/{oktaLogin.role.value}"
+        if savedText is None:
+            return None
+        savedValues = json.loads(savedText)
+        return LoginAttempt(state=state, nonce=savedValues["nonce"], codeVerifier=savedValues["codeVerifier"])
 
+    def buildRedisKey(self, state: str) -> str:
+        """Build the name under which Redis stores a sign-in.
 
-def checkTokens(oktaLogin: OktaLogin, oktaTokens: OktaTokens, expectedNonce: str) -> VerifiedPerson:
-    """Check that both tokens are valid and belong to the same person.
+        Args:
+            state: The state value of the sign-in.
 
-    Args:
-        oktaLogin: The login being used.
-        oktaTokens: The tokens from Okta.
-        expectedNonce: The one-time value created when the sign-in started.
+        Returns:
+            The Redis key.
+        """
+        return f"blog:login:{self.oktaLogin.role.value}:{state}"
 
-    Returns:
-        The person who signed in.
+    def buildCookieName(self) -> str:
+        """Name the cookie of a started sign-in.
 
-    Raises:
-        LoginFailedError: If a token is invalid.
-        NotAllowedError: If an administrator lacks the required group.
-        ServiceUnavailableError: If Okta is unreachable.
-    """
-    try:
-        signedInUserId = verifyIdToken(oktaLogin, oktaTokens.idToken, expectedNonce)
-        verifiedPerson = verifyAccessToken(oktaLogin, oktaTokens.accessToken)
-    except NotAuthenticatedError as error:
-        logger.warning("A %s sign-in returned an invalid token", oktaLogin.role.value)
-        raise LoginFailedError(NOT_VERIFIED_MESSAGE) from error
-    if signedInUserId != verifiedPerson.oktaUserId:
-        raise LoginFailedError(NOT_VERIFIED_MESSAGE)
-    return verifiedPerson
+        Returns:
+            The cookie name.
+        """
+        return f"blog_{self.oktaLogin.role.value}_login"
 
+    def buildCookiePath(self) -> str:
+        """Limit the cookie to the addresses of one login.
 
-def finishSignIn(
-    oktaLogin: OktaLogin, request: Request, database: Session, code: str, state: str, oktaError: str
-) -> JSONResponse:
-    """Check Okta's answer and return an access token for this login.
-
-    Args:
-        oktaLogin: The login whose callback was called.
-        request: The callback request.
-        database: The database session.
-        code: Okta's one-time code.
-        state: The state value that Okta sent back.
-        oktaError: Okta's error code. Empty when the sign-in worked.
-
-    Returns:
-        The access token and who it belongs to.
-
-    Raises:
-        LoginFailedError: If the sign-in is unknown, already used, from
-            another browser, refused by Okta or can't be verified.
-        NotAllowedError: If an administrator lacks the required group.
-        ServiceUnavailableError: If Redis or Okta is unreachable.
-    """
-    # Step 1: the answer must belong to a sign-in that this browser started.
-    cookieState = request.cookies.get(buildCookieName(oktaLogin), "")
-    if state == "" or not secrets.compare_digest(cookieState.encode(), state.encode()):
-        raise LoginFailedError(START_AGAIN_MESSAGE)
-    loginAttempt = takeLoginAttempt(oktaLogin.role, state)
-    if loginAttempt is None:
-        raise LoginFailedError(START_AGAIN_MESSAGE)
-
-    # Step 2: Okta must have accepted the person.
-    if oktaError != "" or code == "":
-        logger.warning("Okta refused a %s sign-in: %r", oktaLogin.role.value, oktaError[:80])
-        raise LoginFailedError(REFUSED_MESSAGE)
-
-    # Step 3: get the tokens and check them.
-    oktaTokens = exchangeCodeForTokens(oktaLogin, code, loginAttempt.codeVerifier)
-    verifiedPerson = checkTokens(oktaLogin, oktaTokens, loginAttempt.nonce)
-
-    # Step 4: save the account.
-    profile = fetchProfile(oktaLogin, oktaTokens.accessToken, verifiedPerson.oktaUserId)
-    account = account_service.findOrCreateAccount(database, verifiedPerson, profile.name, profile.email)
-
-    # Step 5: return the token.
-    secondsLeft = verifiedPerson.tokenExpiresAt - int(time.time())
-    signInResponse = SignInResponse(
-        access_token=oktaTokens.accessToken,
-        expires_in=max(secondsLeft, 0),
-        role=account.role,
-        display_name=account.display_name,
-    )
-    response = JSONResponse(signInResponse.model_dump())
-    response.delete_cookie(buildCookieName(oktaLogin), path=buildCookiePath(oktaLogin))
-    return response
+        Returns:
+            The cookie path.
+        """
+        return f"/auth/{self.oktaLogin.role.value}"

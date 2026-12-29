@@ -1,17 +1,76 @@
 """Rules for uploaded cover images."""
 
 from io import BytesIO
+from pathlib import Path
 from uuid import uuid4
 
+from fastapi.concurrency import run_in_threadpool
 from PIL import Image, ImageOps
 
-from app.config import loadSettings
 from app.exceptions import InvalidInputError, ServiceUnavailableError
+from app.schemas.post import ImageResponse
 
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 MAX_PIXELS = 40_000_000
 MAX_SIDE_LENGTH = 2000
 ALLOWED_FORMATS = ("JPEG", "PNG", "WEBP")
+
+
+class ImageService:
+    """Stores cover images in the media folder."""
+
+    def __init__(self, mediaFolder: Path) -> None:
+        """Remember where to store the images.
+
+        Args:
+            mediaFolder: The folder that is served under /media.
+        """
+        self.mediaFolder = mediaFolder
+
+    async def saveCoverImage(self, imageBytes: bytes) -> ImageResponse:
+        """Store a clean copy of an uploaded image.
+
+        The picture is saved again as WebP, which removes the photo's location
+        and anything else hidden in the file.
+
+        Args:
+            imageBytes: The content of the uploaded file.
+
+        Returns:
+            The address of the stored image, starting with /media/.
+
+        Raises:
+            InvalidInputError: If the file is too large or isn't a supported image.
+            ServiceUnavailableError: If the image folder can't be written.
+        """
+        # Working with pictures is slow, so it runs beside the other requests and doesn't stop them.
+        fileName = await run_in_threadpool(self.storePicture, imageBytes)
+        return ImageResponse(path=f"/media/{fileName}")
+
+    def storePicture(self, imageBytes: bytes) -> str:
+        """Check, shrink and store a picture.
+
+        Args:
+            imageBytes: The content of the uploaded file.
+
+        Returns:
+            The new file name.
+
+        Raises:
+            InvalidInputError: If the file is too large or isn't a supported image.
+            ServiceUnavailableError: If the image folder can't be written.
+        """
+        picture = readPicture(imageBytes)
+        picture.thumbnail((MAX_SIDE_LENGTH, MAX_SIDE_LENGTH))
+        picture.info.clear()
+
+        fileName = f"{uuid4().hex}.webp"
+        try:
+            self.mediaFolder.mkdir(parents=True, exist_ok=True)
+            picture.save(self.mediaFolder / fileName, "WEBP", quality=85)
+        except OSError as error:
+            raise ServiceUnavailableError("The image couldn't be stored. Check the media folder.") from error
+        return fileName
 
 
 def readPicture(imageBytes: bytes) -> Image.Image:
@@ -37,33 +96,3 @@ def readPicture(imageBytes: bytes) -> Image.Image:
         return picture.convert("RGBA" if isTransparent else "RGB")
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
         raise InvalidInputError("The file isn't a readable JPEG, PNG or WebP image.") from error
-
-
-def saveCoverImage(imageBytes: bytes) -> str:
-    """Store a clean copy of an uploaded image.
-
-    The picture is saved again as WebP, which removes the photo's location
-    and anything else hidden in the file.
-
-    Args:
-        imageBytes: The content of the uploaded file.
-
-    Returns:
-        The address of the stored image, starting with /media/.
-
-    Raises:
-        InvalidInputError: If the file is too large or isn't a supported image.
-        ServiceUnavailableError: If the image folder can't be written.
-    """
-    picture = readPicture(imageBytes)
-    picture.thumbnail((MAX_SIDE_LENGTH, MAX_SIDE_LENGTH))
-    picture.info.clear()
-
-    fileName = f"{uuid4().hex}.webp"
-    mediaFolder = loadSettings().media_root
-    try:
-        mediaFolder.mkdir(parents=True, exist_ok=True)
-        picture.save(mediaFolder / fileName, "WEBP", quality=85)
-    except OSError as error:
-        raise ServiceUnavailableError("The image couldn't be stored. Check the media folder.") from error
-    return f"/media/{fileName}"

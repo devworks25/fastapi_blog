@@ -4,12 +4,14 @@ from collections.abc import Iterator
 
 import pytest
 from alembic import command
-from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from app.database import openEngine
-from app.main import app
-from tests.conftest import buildAlembicConfig, recreateDatabase
+from tests.conftest import (
+    buildAlembicConfig,
+    openEngine,
+    openTestClient,
+    recreateDatabase,
+)
 
 ORIGINAL_TABLE = """
 CREATE TABLE posts (
@@ -20,7 +22,7 @@ CREATE TABLE posts (
 
 
 @pytest.fixture
-def emptyDatabase(migratedDatabase: None) -> Iterator[None]:
+def newDatabase(migratedDatabase: None) -> Iterator[None]:
     """Give a test a database without tables, and restore the normal one afterwards.
 
     Args:
@@ -35,7 +37,7 @@ def emptyDatabase(migratedDatabase: None) -> Iterator[None]:
     command.upgrade(buildAlembicConfig(), "head")
 
 
-def testExistingPostsSurvive(emptyDatabase: None) -> None:
+def testExistingPostsSurvive(newDatabase: None) -> None:
     """Old posts keep their ID, text, dates, author and image."""
     with openEngine().begin() as connection:
         connection.execute(text(ORIGINAL_TABLE))
@@ -71,16 +73,16 @@ def testExistingPostsSurvive(emptyDatabase: None) -> None:
     assert (rows[0]["author"], rows[0]["image"]) == ("Asha", "pic.png")
 
 
-def testModelsMatchMigrations(emptyDatabase: None) -> None:
+def testModelsMatchMigrations(newDatabase: None) -> None:
     """A new database built by the migrations has exactly the tables the models describe."""
     command.upgrade(buildAlembicConfig(), "head")
     command.check(buildAlembicConfig())
 
 
-def testMissingTablesAreExplained(emptyDatabase: None) -> None:
+async def testMissingTablesAreExplained(newDatabase: None) -> None:
     """Before the first migration, the API answers 503 and the health check names the command."""
-    with TestClient(app) as client:
-        assert client.get("/api/v1/posts").status_code == 503
-        health = client.get("/health")
+    async with openTestClient() as client:
+        assert (await client.get("/api/v1/posts")).status_code == 503
+        health = await client.get("/health")
     assert health.status_code == 503
     assert "alembic upgrade head" in health.json()["database"]

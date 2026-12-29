@@ -4,23 +4,25 @@ classDiagram
         <<module>>
         +requireUser() Account
         +requireAdmin() Account
+        +getUserSignInService() SignInService
+        +getAdminSignInService() SignInService
     }
-    class sign_in {
-        <<module>>
-        +startSignIn(oktaLogin) RedirectResponse
-        +finishSignIn(oktaLogin, request, ...) JSONResponse
+    class SignInService {
+        +OktaLogin oktaLogin
+        +startSignIn() RedirectResponse
+        +finishSignIn(request, code, state, oktaError) JSONResponse
     }
     class security {
         <<module>>
         +verifyAccessToken(oktaLogin, accessToken) VerifiedPerson
         +verifyIdToken(oktaLogin, idToken, expectedNonce) str
     }
-    class okta_client {
-        <<module>>
-        +buildSignInUrl(oktaLogin, ...) str
-        +exchangeCodeForTokens(oktaLogin, ...) OktaTokens
-        +fetchProfile(oktaLogin, ...) OktaProfile
-        +downloadSigningKeys(oktaLogin) dict
+    class OktaClient {
+        +OktaLogin oktaLogin
+        +buildSignInUrl(state, nonce, codeVerifier) str
+        +exchangeCodeForTokens(code, codeVerifier) OktaTokens
+        +fetchProfile(accessToken, oktaUserId) OktaProfile
+        +downloadSigningKeys() dict
     }
     class OktaLogin {
         <<dataclass>>
@@ -67,12 +69,13 @@ classDiagram
         +str email
     }
     dependencies ..> security : checks with
-    sign_in ..> security : checks with
-    sign_in ..> okta_client : calls
-    sign_in ..> LoginAttempt : saves and takes
+    dependencies ..> SignInService : creates
+    SignInService ..> security : checks with
+    SignInService ..> OktaClient : calls
+    SignInService ..> LoginAttempt : saves and takes
     security ..> SigningKeyCache : gets keys from
     security ..> VerifiedPerson : returns
     security ..> OktaLogin : compares with
-    SigningKeyCache ..> okta_client : downloads with
-    okta_client ..> OktaTokens : returns
-    okta_client ..> OktaProfile : returns
+    SigningKeyCache ..> OktaClient : downloads with
+    OktaClient ..> OktaTokens : returns
+    OktaClient ..> OktaProfile : returns

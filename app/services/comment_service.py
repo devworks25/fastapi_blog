@@ -1,123 +1,129 @@
 """Rules for writing, deleting and moderating comments."""
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.exceptions import NotAllowedError, NotFoundError
 from app.models import Account, Comment
-from app.repositories import comment_repo
-from app.repositories.base import findById
-from app.schemas.comment import CommentInput
-from app.services.post_service import fetchPublishedPost
+from app.repositories.comment_repo import CommentRepository
+from app.schemas.comment import (
+    AdminCommentResponse,
+    CommentInput,
+    CommentListResponse,
+    CommentResponse,
+)
+from app.services.post_service import PostService
 
 
-def fetchVisibleComments(database: Session, slug: str) -> list[Comment]:
-    """List the comments readers can see on a published post.
+class CommentService:
+    """Reads, writes and moderates comments."""
 
-    Args:
-        database: The database session.
-        slug: The post's web address part.
+    def __init__(self, session: AsyncSession) -> None:
+        """Create the repository and the post service that this service needs.
 
-    Returns:
-        The comments, oldest first.
+        Args:
+            session: The database session.
+        """
+        self.commentRepository = CommentRepository(session)
+        self.postService = PostService(session)
 
-    Raises:
-        NotFoundError: If the post doesn't exist or is a draft.
-    """
-    post = fetchPublishedPost(database, slug)
-    return comment_repo.listVisibleComments(database, post.id)
+    async def listVisibleComments(self, slug: str) -> list[CommentResponse]:
+        """List the comments readers can see on a published post.
 
+        Args:
+            slug: The post's web address part.
 
-def fetchAllComments(database: Session, page: int, pageSize: int) -> tuple[list[Comment], int]:
-    """Read one page of all comments for moderation.
+        Returns:
+            The comments, oldest first.
 
-    Args:
-        database: The database session.
-        page: The page number, starting at 1.
-        pageSize: Comments per page.
+        Raises:
+            NotFoundError: If the post doesn't exist or is a draft.
+        """
+        post = await self.postService.findPublishedPost(slug)
+        comments = await self.commentRepository.getVisibleComments(post.id)
+        return [CommentResponse.model_validate(comment) for comment in comments]
 
-    Returns:
-        The comments, newest first, and the total number.
-    """
-    commentsToSkip = (page - 1) * pageSize
-    return comment_repo.listAllComments(database, commentsToSkip, pageSize)
+    async def listAllComments(self, page: int, pageSize: int) -> CommentListResponse:
+        """Read one page of all comments for moderation.
 
+        Args:
+            page: The page number, starting at 1.
+            pageSize: Comments per page.
 
-def addComment(database: Session, account: Account, slug: str, commentInput: CommentInput) -> Comment:
-    """Add a comment to a published post.
+        Returns:
+            The comments, newest first, and the total number.
+        """
+        query = self.commentRepository.buildModerationQuery()
+        comments = await self.commentRepository.getPage(query, offset=(page - 1) * pageSize, limit=pageSize)
+        total = await self.commentRepository.count(query)
+        responses = [AdminCommentResponse.model_validate(comment) for comment in comments]
+        return CommentListResponse(data=responses, total=total, page=page, page_size=pageSize)
 
-    Args:
-        database: The database session.
-        account: The signed-in blog user.
-        slug: The post's web address part.
-        commentInput: The comment text.
+    async def createComment(self, account: Account, slug: str, commentInput: CommentInput) -> CommentResponse:
+        """Add a comment to a published post.
 
-    Returns:
-        The stored comment.
+        Args:
+            account: The signed-in blog user.
+            slug: The post's web address part.
+            commentInput: The comment text.
 
-    Raises:
-        NotFoundError: If the post doesn't exist or is a draft.
-    """
-    post = fetchPublishedPost(database, slug)
-    comment = Comment(post_id=post.id, account_id=account.id, body=commentInput.body)
-    database.add(comment)
-    database.commit()
-    database.refresh(comment)
-    return comment
+        Returns:
+            The stored comment.
 
+        Raises:
+            NotFoundError: If the post doesn't exist or is a draft.
+        """
+        post = await self.postService.findPublishedPost(slug)
+        comment = await self.commentRepository.create(
+            post_id=post.id, account_id=account.id, body=commentInput.body
+        )
+        return CommentResponse.model_validate(comment)
 
-def deleteOwnComment(database: Session, account: Account, commentId: int) -> None:
-    """Delete a comment that the person wrote.
+    async def deleteOwnComment(self, account: Account, commentId: int) -> None:
+        """Delete a comment that the person wrote.
 
-    Args:
-        database: The database session.
-        account: The signed-in blog user.
-        commentId: The comment ID.
+        Args:
+            account: The signed-in blog user.
+            commentId: The comment ID.
 
-    Raises:
-        NotFoundError: If there is no such comment.
-        NotAllowedError: If someone else wrote it.
-    """
-    comment = fetchComment(database, commentId)
-    if comment.account_id != account.id:
-        raise NotAllowedError("You can only delete your own comments.")
-    database.delete(comment)
-    database.commit()
+        Raises:
+            NotFoundError: If there is no such comment.
+            NotAllowedError: If someone else wrote it.
+        """
+        comment = await self.findComment(commentId)
+        if comment.account_id != account.id:
+            raise NotAllowedError("You can only delete your own comments.")
+        await self.commentRepository.delete(comment)
 
+    async def setCommentHidden(self, commentId: int, isHidden: bool) -> AdminCommentResponse:
+        """Hide a comment from readers, or show it again.
 
-def setCommentHidden(database: Session, commentId: int, isHidden: bool) -> Comment:
-    """Hide a comment from readers, or show it again.
+        Args:
+            commentId: The comment ID.
+            isHidden: True to hide, False to show.
 
-    Args:
-        database: The database session.
-        commentId: The comment ID.
-        isHidden: True to hide, False to show.
+        Returns:
+            The changed comment.
 
-    Returns:
-        The changed comment.
+        Raises:
+            NotFoundError: If there is no such comment.
+        """
+        comment = await self.findComment(commentId)
+        comment = await self.commentRepository.update(comment, is_hidden=isHidden)
+        return AdminCommentResponse.model_validate(comment)
 
-    Raises:
-        NotFoundError: If there is no such comment.
-    """
-    comment = fetchComment(database, commentId)
-    comment.is_hidden = isHidden
-    database.commit()
-    return comment
+    async def findComment(self, commentId: int) -> Comment:
+        """Find a comment that must exist.
 
+        Args:
+            commentId: The comment ID.
 
-def fetchComment(database: Session, commentId: int) -> Comment:
-    """Find a comment that must exist.
+        Returns:
+            The comment from the database.
 
-    Args:
-        database: The database session.
-        commentId: The comment ID.
-
-    Returns:
-        The comment.
-
-    Raises:
-        NotFoundError: If there is no such comment.
-    """
-    comment = findById(database, Comment, commentId)
-    if comment is None:
-        raise NotFoundError("This comment doesn't exist.")
-    return comment
+        Raises:
+            NotFoundError: If there is no such comment.
+        """
+        comment = await self.commentRepository.getById(commentId)
+        if comment is None:
+            raise NotFoundError("This comment doesn't exist.")
+        return comment

@@ -1,36 +1,36 @@
 """Reading, writing and publishing posts through the API."""
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from io import BytesIO
 
 import pytest
-from fastapi.testclient import TestClient
+from httpx import AsyncClient
 from PIL import Image
 
 
-def testDraftsStayPrivate(
-    client: TestClient, createPost: Callable[..., dict], adminHeaders: dict[str, str]
+async def testDraftsStayPrivate(
+    client: AsyncClient, createPost: Callable[..., Awaitable[dict]], adminHeaders: dict[str, str]
 ) -> None:
     """Drafts are missing from every public address until published."""
-    draft = createPost(title="Secret plans", tags=["Hidden"], publish=False)
-    assert client.get("/api/v1/posts").json()["total"] == 0
-    assert client.get("/api/v1/tags").json() == []
+    draft = await createPost(title="Secret plans", tags=["Hidden"], publish=False)
+    assert (await client.get("/api/v1/posts")).json()["total"] == 0
+    assert (await client.get("/api/v1/tags")).json() == []
     for path in ("/api/v1/posts/secret-plans", "/api/v1/posts/secret-plans/comments"):
-        assert client.get(path).status_code == 404
+        assert (await client.get(path)).status_code == 404
 
-    published = client.post(f"/api/v1/admin/posts/{draft['id']}/publish", headers=adminHeaders).json()
-    assert client.get("/api/v1/posts/secret-plans").status_code == 200
-    client.post(f"/api/v1/admin/posts/{draft['id']}/unpublish", headers=adminHeaders)
-    assert client.get("/api/v1/posts/secret-plans").status_code == 404
-    again = client.post(f"/api/v1/admin/posts/{draft['id']}/publish", headers=adminHeaders).json()
+    published = (await client.post(f"/api/v1/admin/posts/{draft['id']}/publish", headers=adminHeaders)).json()
+    assert (await client.get("/api/v1/posts/secret-plans")).status_code == 200
+    await client.post(f"/api/v1/admin/posts/{draft['id']}/unpublish", headers=adminHeaders)
+    assert (await client.get("/api/v1/posts/secret-plans")).status_code == 404
+    again = (await client.post(f"/api/v1/admin/posts/{draft['id']}/publish", headers=adminHeaders)).json()
     assert again["published_at"] == published["published_at"]
 
 
-def testUpdateSavesEveryField(
-    client: TestClient, createPost: Callable[..., dict], adminHeaders: dict[str, str]
+async def testUpdateSavesEveryField(
+    client: AsyncClient, createPost: Callable[..., Awaitable[dict]], adminHeaders: dict[str, str]
 ) -> None:
     """An edit keeps all fields, which the first version of the app lost."""
-    post = createPost()
+    post = await createPost()
     changes = {
         "title": "New title",
         "content": "New content",
@@ -40,9 +40,9 @@ def testUpdateSavesEveryField(
         "cover_image": "https://example.com/a.png",
         "tags": ["Python", "Web"],
     }
-    response = client.put(f"/api/v1/admin/posts/{post['id']}", json=changes, headers=adminHeaders)
+    response = await client.put(f"/api/v1/admin/posts/{post['id']}", json=changes, headers=adminHeaders)
     assert response.status_code == 200
-    stored = client.get("/api/v1/posts/new-address").json()
+    stored = (await client.get("/api/v1/posts/new-address")).json()
     assert {name: stored[name] for name in changes if name != "tags"} == {
         name: value for name, value in changes.items() if name != "tags"
     }
@@ -50,37 +50,43 @@ def testUpdateSavesEveryField(
     assert stored["status"] == "published"
 
 
-def testListsArePagedFilteredAndSearched(client: TestClient, createPost: Callable[..., dict]) -> None:
+async def testListsArePagedFilteredAndSearched(
+    client: AsyncClient, createPost: Callable[..., Awaitable[dict]]
+) -> None:
     """Paging, tags and search work together, newest first."""
     for number in range(3):
-        createPost(title=f"Post {number}", tags=["Python"] if number else ["100% Go"])
-    first = client.get("/api/v1/posts", params={"page_size": 2}).json()
+        await createPost(title=f"Post {number}", tags=["Python"] if number else ["100% Go"])
+    first = (await client.get("/api/v1/posts", params={"page_size": 2})).json()
     assert first["total"] == 3
     assert [post["title"] for post in first["data"]] == ["Post 2", "Post 1"]
-    assert client.get("/api/v1/posts", params={"tag": "python"}).json()["total"] == 2
-    assert client.get("/api/v1/posts", params={"search": "post 1"}).json()["total"] == 1
-    assert client.get("/api/v1/posts", params={"search": "%"}).json()["total"] == 0
-    assert client.get("/api/v1/tags").json()[0] == {"name": "Python", "slug": "python", "post_count": 2}
+    assert (await client.get("/api/v1/posts", params={"tag": "python"})).json()["total"] == 2
+    assert (await client.get("/api/v1/posts", params={"search": "post 1"})).json()["total"] == 1
+    assert (await client.get("/api/v1/posts", params={"search": "%"})).json()["total"] == 0
+    assert (await client.get("/api/v1/tags")).json()[0] == {
+        "name": "Python",
+        "slug": "python",
+        "post_count": 2,
+    }
 
 
-def testEmptyListIsNotAnError(client: TestClient) -> None:
+async def testEmptyListIsNotAnError(client: AsyncClient) -> None:
     """A blog without posts answers normally."""
-    assert client.get("/api/v1/posts").json() == {"data": [], "total": 0, "page": 1, "page_size": 10}
+    assert (await client.get("/api/v1/posts")).json() == {"data": [], "total": 0, "page": 1, "page_size": 10}
 
 
-def testSlugsAreUnique(
-    client: TestClient, createPost: Callable[..., dict], adminHeaders: dict[str, str]
+async def testSlugsAreUnique(
+    client: AsyncClient, createPost: Callable[..., Awaitable[dict]], adminHeaders: dict[str, str]
 ) -> None:
     """Equal titles get numbered addresses, and a chosen address must be free."""
-    assert [createPost(title="Same Title")["slug"] for number in range(3)] == [
+    assert [(await createPost(title="Same Title"))["slug"] for number in range(3)] == [
         "same-title",
         "same-title-2",
         "same-title-3",
     ]
-    assert createPost(title="नमस्ते दुनिया")["slug"] == "नमस्ते-दुनिया"
-    assert client.get("/api/v1/posts/नमस्ते-दुनिया").status_code == 200
+    assert (await createPost(title="नमस्ते दुनिया"))["slug"] == "नमस्ते-दुनिया"
+    assert (await client.get("/api/v1/posts/नमस्ते-दुनिया")).status_code == 200
     body = {"title": "Other", "content": "x", "slug": "same-title"}
-    assert client.post("/api/v1/admin/posts", json=body, headers=adminHeaders).status_code == 409
+    assert (await client.post("/api/v1/admin/posts", json=body, headers=adminHeaders)).status_code == 409
 
 
 @pytest.mark.parametrize(
@@ -93,36 +99,40 @@ def testSlugsAreUnique(
         {"slug": "---"},
     ],
 )
-def testInvalidPostsAreRefused(client: TestClient, adminHeaders: dict[str, str], changes: dict) -> None:
+async def testInvalidPostsAreRefused(
+    client: AsyncClient, adminHeaders: dict[str, str], changes: dict
+) -> None:
     """Bad values get 422 and store nothing."""
     body = {"title": "A", "content": "B", **changes}
-    assert client.post("/api/v1/admin/posts", json=body, headers=adminHeaders).status_code == 422
-    assert client.get("/api/v1/admin/posts", headers=adminHeaders).json()["total"] == 0
+    assert (await client.post("/api/v1/admin/posts", json=body, headers=adminHeaders)).status_code == 422
+    assert (await client.get("/api/v1/admin/posts", headers=adminHeaders)).json()["total"] == 0
 
 
-def testDeletingPostRemovesComments(
-    client: TestClient,
-    createPost: Callable[..., dict],
+async def testDeletingPostRemovesComments(
+    client: AsyncClient,
+    createPost: Callable[..., Awaitable[dict]],
     adminHeaders: dict[str, str],
     userHeaders: dict[str, str],
 ) -> None:
     """A deleted post takes its comments along."""
-    post = createPost()
-    client.post(f"/api/v1/posts/{post['slug']}/comments", json={"body": "Hi"}, headers=userHeaders)
-    assert client.delete(f"/api/v1/admin/posts/{post['id']}", headers=adminHeaders).status_code == 204
-    assert client.get("/api/v1/admin/comments", headers=adminHeaders).json()["total"] == 0
-    assert client.delete(f"/api/v1/admin/posts/{post['id']}", headers=adminHeaders).status_code == 404
+    post = await createPost()
+    await client.post(f"/api/v1/posts/{post['slug']}/comments", json={"body": "Hi"}, headers=userHeaders)
+    assert (await client.delete(f"/api/v1/admin/posts/{post['id']}", headers=adminHeaders)).status_code == 204
+    assert (await client.get("/api/v1/admin/comments", headers=adminHeaders)).json()["total"] == 0
+    assert (await client.delete(f"/api/v1/admin/posts/{post['id']}", headers=adminHeaders)).status_code == 404
 
 
-def testImageUpload(client: TestClient, adminHeaders: dict[str, str]) -> None:
+async def testImageUpload(client: AsyncClient, adminHeaders: dict[str, str]) -> None:
     """Images are stored as WebP and served. Other files are refused."""
     picture = BytesIO()
     Image.new("RGB", (3000, 1000), "teal").save(picture, "PNG")
     files = {"file": ("a.png", picture.getvalue(), "image/png")}
-    response = client.post("/api/v1/admin/images", files=files, headers=adminHeaders)
+    response = await client.post("/api/v1/admin/images", files=files, headers=adminHeaders)
     assert response.status_code == 201
-    stored = client.get(response.json()["path"])
+    stored = await client.get(response.json()["path"])
     assert Image.open(BytesIO(stored.content)).size == (2000, 667)
     for content in (b"<svg onload=alert(1)>", picture.getvalue()[:200], b"x" * (8 * 1024 * 1024 + 1)):
         files = {"file": ("a.png", content, "image/png")}
-        assert client.post("/api/v1/admin/images", files=files, headers=adminHeaders).status_code == 422
+        assert (
+            await client.post("/api/v1/admin/images", files=files, headers=adminHeaders)
+        ).status_code == 422

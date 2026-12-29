@@ -29,10 +29,10 @@ Reading works right away. Signing in needs Okta, which the setup guide explains 
 app/
   main.py            Puts the application together. Start reading here.
   config.py          Settings from the .env file
-  database.py        Connections to PostgreSQL and Redis
-  dependencies.py    Checks that run before a protected endpoint
-  exceptions.py      Expected errors and their JSON answers
-  middleware.py      Security headers and access for a separate frontend
+  database.py        Session manager for PostgreSQL, and Redis
+  dependencies.py    Prepares the session, the caller and the services
+  exceptions.py      Errors and the JSON format they all share
+  middleware.py      Request log, security headers and access for a frontend
   api/
     router.py        Collects all endpoints
     v1/              Endpoints: auth, posts, comments, users, admin, chat
@@ -40,14 +40,14 @@ app/
   core/              Token checks (security.py) and the log (logging.py)
   models/            Database tables
   schemas/           JSON formats
-  services/          The rules of the blog
-  repositories/      Database queries
+  services/          The rules of the blog, one class per subject
+  repositories/      Database queries, one class per table
 migrations/          Changes to the database tables
 tests/               Automated tests
 doc/                 Guides and diagrams
 ```
 
-A request goes from an endpoint in `api` to a service, then to a repository, and then to the database. A second version of the API would get its own folder, `api/v2`, next to `v1`.
+A request goes from an endpoint in `api` to a service, then to a repository, and then to the database. The design follows [this FastAPI guide](https://dev.to/datanestdigital/production-ready-fastapi-project-structure-2026-guide-b1g), and the [coding standards](doc/coding-standards.md#design) say where it differs. A second version of the API would get its own folder, `api/v2`, next to `v1`.
 
 ## Test it
 

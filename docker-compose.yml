@@ -53,18 +53,20 @@ services:
       - ./migrations:/app/migrations
       - media:/app/media
     command: >
-      uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app
+      uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app --no-access-log
     environment:
       DB_HOST: ${POSTGRES_HOST}
       DB_NAME: ${POSTGRES_DB}
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       DB_PORT: 5432
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-20}
+      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-10}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD}
       BASE_URL: ${BASE_URL:-http://localhost:8000}
-      FRONTEND_URL: ${FRONTEND_URL:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       BLOG_NAME: ${BLOG_NAME:-FastAPI Blog}
       OKTA_USER_ISSUER: ${OKTA_USER_ISSUER:-}
       OKTA_USER_AUDIENCE: ${OKTA_USER_AUDIENCE:-api://blog-user}

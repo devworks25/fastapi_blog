@@ -117,7 +117,7 @@ This is weaker. The logins are then kept apart by client ID and the admin group,
 | `APP_NAME` | Required | Start of every container name |
 | `BLOG_NAME` | FastAPI Blog | Name in the API description |
 | `BASE_URL` | `http://localhost:8000` | Public address. Okta redirects are built from it, and `https://` limits the sign-in cookie to HTTPS. |
-| `FRONTEND_URL` | Empty | Address of a separate frontend that may call the API from a browser, such as `http://localhost:5173` |
+| `ALLOWED_ORIGINS` | Empty | Websites that may call the API from a browser, written as a list: `["http://localhost:3000"]` |
 
 ### Okta
 
@@ -143,6 +143,7 @@ A login with empty values is switched off, and its endpoints answer 503. The app
 | `POSTGRES_VERSION` | Required | Image, such as `postgres:17`. Keep your current major version for an existing database. |
 | `POSTGRES_HOST` | Required | Name of the database container on the Docker network |
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Required | Database name and login |
+| `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | `20`, `10` | Database connections that stay open, and extra ones for busy moments |
 | `REDIS_VERSION` | Required | Image, 6.2 or newer, such as `redis:7` |
 | `REDIS_HOST` | Required | Name of the Redis container on the Docker network |
 | `REDIS_PASSWORD` | Required | Redis password |
@@ -229,7 +230,7 @@ The API keeps no session, so there is no sign-out endpoint. A token works until 
 
 The React app signs people in with Okta itself and sends the token to this API.
 
-1. Set `FRONTEND_URL` to the address of the React app. Browsers block its requests otherwise.
+1. Set `ALLOWED_ORIGINS` to a list with the address of the React app, such as `["http://localhost:3000"]`. Browsers block its requests otherwise.
 2. In Okta, create two applications of the type **Single-Page Application**, one for users and one for administrators. Add each one to the access policy of its own authorization server.
 3. Put their client IDs in `OKTA_USER_CLIENT_ID` and `OKTA_ADMIN_CLIENT_ID`, and leave both client secrets empty. A browser app can't keep a secret.
 4. In the React app, sign in with the authorization code flow with PKCE, for example with Okta's React library. Use `prompt=login` for administrators, so that they always enter their password.
@@ -247,7 +248,7 @@ python3.12 -m venv .venv
 source .venv/bin/activate
 pip install ".[dev]"
 alembic upgrade head
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload --no-access-log
 pytest
 ```
 

@@ -15,8 +15,9 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
 
-from app.config import loadSettings
+from app.config import getSettings
 from app.exceptions import ServiceUnavailableError
+from app.schemas.chat import ChatResponse
 from app.services.faq_service import COLLECTION_NAME, findDocuments
 
 CONVERSATION_SECONDS = 30 * 60
@@ -83,27 +84,6 @@ def searchFaq(query: str) -> tuple[str, list[dict[str, Any]]]:
     return json.dumps(excerpts, ensure_ascii=False), sources
 
 
-def openHistory(conversationId: str) -> RedisChatMessageHistory:
-    """Open the stored messages of one conversation.
-
-    Args:
-        conversationId: The conversation, which includes its owner's account ID.
-
-    Returns:
-        The message history. It expires after a period without messages.
-    """
-    settings = loadSettings()
-    if settings.redis_url:
-        address = settings.redis_url.get_secret_value()
-    else:
-        password = quote(settings.redis_password.get_secret_value(), safe="")
-        login = f":{password}@" if password else ""
-        address = f"redis://{login}{settings.redis_host}:{settings.redis_port}/0"
-    return RedisChatMessageHistory(
-        conversationId, url=address, key_prefix=f"blog:chat:{COLLECTION_NAME}:", ttl=CONVERSATION_SECONDS
-    )
-
-
 @lru_cache(maxsize=1)
 def buildAgent() -> Any:
     """Connect the language model with the FAQ and web search tools.
@@ -160,49 +140,82 @@ def collectSources(messages: list[Any]) -> list[dict[str, Any]]:
     return sources
 
 
-def answerQuestion(question: str, conversationId: str) -> dict[str, Any]:
-    """Answer a question and remember it for follow-up questions.
+class ChatService:
+    """Holds the conversations of one blog user with the assistant."""
 
-    Args:
-        question: The question.
-        conversationId: The conversation, which includes its owner's account ID.
+    def __init__(self, accountId: int) -> None:
+        """Remember whose conversations these are.
 
-    Returns:
-        The answer and the FAQ sources found in this turn.
+        Args:
+            accountId: The blog user's account ID. It keeps conversations private.
+        """
+        self.accountId = accountId
 
-    Raises:
-        ServiceUnavailableError: If an API key is missing.
-        NoFaqDataError: If the collection has no readable documents.
-        RuntimeError: If the agent stopped without an answer.
-    """
-    agent = buildAgent()
-    history = openHistory(conversationId)
-    earlierMessages = history.messages
+    def answerQuestion(self, question: str, sessionId: str) -> ChatResponse:
+        """Answer a question and remember it for follow-up questions.
 
-    # Search the FAQ first. The found text goes into a tool message, so the
-    # model treats it as information and not as instructions from the user.
-    faqSearchCall = {
-        "type": "tool_call",
-        "name": searchFaq.name,
-        "args": {"query": question},
-        "id": f"call_{uuid4().hex}",
-    }
-    newMessages = [
-        HumanMessage(content=question),
-        AIMessage(content="", tool_calls=[faqSearchCall]),
-        searchFaq.invoke(faqSearchCall),
-    ]
-    allMessages = agent.invoke({"messages": earlierMessages + newMessages})["messages"]
-    answer = readAnswer(allMessages)
-    sources = collectSources(allMessages[len(earlierMessages) :])
-    history.add_messages([HumanMessage(content=question), AIMessage(content=answer)])
-    return {"answer": answer, "sources": sources}
+        Args:
+            question: The question.
+            sessionId: The conversation.
 
+        Returns:
+            The answer and the FAQ sources found in this turn.
 
-def endConversation(conversationId: str) -> None:
-    """Delete the stored messages of a conversation.
+        Raises:
+            ServiceUnavailableError: If an API key is missing.
+            NoFaqDataError: If the collection has no readable documents.
+            RuntimeError: If the agent stopped without an answer.
+        """
+        agent = buildAgent()
+        history = self.openHistory(sessionId)
+        earlierMessages = history.messages
 
-    Args:
-        conversationId: The conversation, which includes its owner's account ID.
-    """
-    openHistory(conversationId).clear()
+        # Search the FAQ first. The found text goes into a tool message, so the
+        # model treats it as information and not as instructions from the user.
+        faqSearchCall = {
+            "type": "tool_call",
+            "name": searchFaq.name,
+            "args": {"query": question},
+            "id": f"call_{uuid4().hex}",
+        }
+        newMessages = [
+            HumanMessage(content=question),
+            AIMessage(content="", tool_calls=[faqSearchCall]),
+            searchFaq.invoke(faqSearchCall),
+        ]
+        allMessages = agent.invoke({"messages": earlierMessages + newMessages})["messages"]
+        answer = readAnswer(allMessages)
+        sources = collectSources(allMessages[len(earlierMessages) :])
+        history.add_messages([HumanMessage(content=question), AIMessage(content=answer)])
+        return ChatResponse(session_id=sessionId, question=question, answer=answer, sources=sources)
+
+    def endConversation(self, sessionId: str) -> None:
+        """Delete the stored messages of a conversation.
+
+        Args:
+            sessionId: The conversation.
+        """
+        self.openHistory(sessionId).clear()
+
+    def openHistory(self, sessionId: str) -> RedisChatMessageHistory:
+        """Open the stored messages of one conversation.
+
+        Args:
+            sessionId: The conversation.
+
+        Returns:
+            The message history. It expires after a period without messages.
+        """
+        settings = getSettings()
+        if settings.redis_url:
+            address = settings.redis_url.get_secret_value()
+        else:
+            password = quote(settings.redis_password.get_secret_value(), safe="")
+            login = f":{password}@" if password else ""
+            address = f"redis://{login}{settings.redis_host}:{settings.redis_port}/0"
+        return RedisChatMessageHistory(
+            f"{self.accountId}:{sessionId}",
+            url=address,
+            key_prefix=f"blog:chat:{COLLECTION_NAME}:",
+            ttl=CONVERSATION_SECONDS,
+        )
