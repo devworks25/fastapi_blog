@@ -70,3 +70,18 @@ class PostRepository(BaseRepository[Post]):
         if status == PostStatus.published:
             return query.order_by(Post.published_at.desc(), Post.id.desc())
         return query.order_by(Post.updated_at.desc(), Post.id.desc())
+
+    def buildOwnPostsQuery(self, accountId: int) -> Select[tuple[Post]]:
+        """Build the query for the posts that one account wrote, last edited first.
+
+        Args:
+            accountId: The account ID of the writer.
+
+        Returns:
+            The sorted query, for getPage and count.
+        """
+        return (
+            select(Post)
+            .where(Post.author_account_id == accountId)
+            .order_by(Post.updated_at.desc(), Post.id.desc())
+        )

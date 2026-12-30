@@ -35,10 +35,16 @@ class CommentRepository(BaseRepository[Comment]):
         comments = await self.session.scalars(query)
         return list(comments.all())
 
-    def buildModerationQuery(self) -> Select[tuple[Comment]]:
-        """Build the query for all comments, hidden ones included, newest first.
+    def buildModerationQuery(self, isHidden: bool | None) -> Select[tuple[Comment]]:
+        """Build the query for the comments that administrators see, newest first.
+
+        Args:
+            isHidden: Only hidden or only visible comments, or None for all.
 
         Returns:
             The sorted query, for getPage and count.
         """
-        return select(Comment).order_by(Comment.created_at.desc(), Comment.id.desc())
+        query = select(Comment)
+        if isHidden is not None:
+            query = query.where(Comment.is_hidden.is_(isHidden))
+        return query.order_by(Comment.created_at.desc(), Comment.id.desc())

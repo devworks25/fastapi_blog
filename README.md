@@ -18,6 +18,7 @@ If you already have posts, make a backup before the second command. The [setup g
 | http://localhost:8000/health | Whether the database and Redis work |
 | http://localhost:8000/api/v1/posts | The published posts |
 | http://localhost:8000/auth/user/login | Sign-in for blog users |
+| http://localhost:8000/auth/user/signup | Sign-up for new blog users, for a form in a frontend |
 | http://localhost:8000/auth/admin/login | Sign-in for administrators |
 | http://localhost:8000/openapi.json | The description of every endpoint, which tools such as Postman can import |
 
@@ -36,7 +37,7 @@ app/
   api/
     router.py        Collects all endpoints
     v1/              Endpoints: auth, posts, comments, users, admin, chat
-  auth/              The two Okta logins
+  auth/              The two Okta logins and the sign-up
   core/              Token checks (security.py) and the log (logging.py)
   models/            Database tables
   schemas/           JSON formats

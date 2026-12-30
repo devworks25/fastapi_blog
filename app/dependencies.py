@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.okta_logins import OktaLogin, loadAdminLogin, loadUserLogin
 from app.auth.sign_in import SignInService
+from app.auth.sign_up import SignUpService
 from app.config import getSettings
 from app.core.security import INVALID_TOKEN_MESSAGE, verifyAccessToken
 from app.database import getDatabaseSession
@@ -92,6 +93,30 @@ async def requireAdmin(
     return await findCaller(database, loadAdminLogin(), authorization)
 
 
+async def requireAccount(
+    database: DatabaseSession,
+    authorization: HTTPAuthorizationCredentials | None = Depends(userTokenHeader),
+) -> Account:
+    """Allow everyone who is signed in, with either login.
+
+    Args:
+        database: The database session.
+        authorization: The Authorization header.
+
+    Returns:
+        The caller's account.
+
+    Raises:
+        NotAuthenticatedError: If there is no valid token.
+        NotAllowedError: If an administrator's token lacks the admin group.
+        ServiceUnavailableError: If the login isn't configured or Okta is unreachable.
+    """
+    try:
+        return await findCaller(database, loadUserLogin(), authorization)
+    except NotAuthenticatedError:
+        return await findCaller(database, loadAdminLogin(), authorization)
+
+
 def getPostService(database: DatabaseSession) -> PostService:
     """Create the post service for one request.
 
@@ -123,6 +148,15 @@ def getImageService() -> ImageService:
         The image service, which stores files in the media folder.
     """
     return ImageService(getSettings().media_root)
+
+
+def getSignUpService() -> SignUpService:
+    """Create the service for the sign-up of new blog users.
+
+    Returns:
+        The sign-up service.
+    """
+    return SignUpService()
 
 
 def getUserSignInService(database: DatabaseSession) -> SignInService:

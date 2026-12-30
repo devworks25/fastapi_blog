@@ -22,22 +22,25 @@ class CommentAuthorResponse(DatabaseResponse):
 
     id: int
     display_name: str
+    # "admin" marks answers by an administrator.
+    role: str
 
 
 class CommentResponse(DatabaseResponse):
-    """A comment that readers can see."""
+    """A comment as readers and its writer see it."""
 
     id: int
     body: str
     created_at: datetime
     account: CommentAuthorResponse
+    # True while the comment waits for approval.
+    is_hidden: bool
 
 
 class AdminCommentResponse(CommentResponse):
     """A comment as administrators see it."""
 
     post_id: int
-    is_hidden: bool
 
 
 class CommentListResponse(BaseModel):

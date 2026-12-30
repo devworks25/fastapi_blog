@@ -4,6 +4,7 @@ import re
 import unicodedata
 from datetime import UTC, datetime
 
+from sqlalchemy import Select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,6 +23,9 @@ from app.schemas.post import (
 
 # A slug is the readable part of a post's web address, such as "my-first-post".
 MAX_SLUG_LENGTH = 180
+# With True, posts by blog users stay drafts until an administrator publishes them, and
+# changing a published post hides it until the next approval. With False, they go public at once.
+USER_POSTS_NEED_APPROVAL = True
 SLUG_TAKEN_MESSAGE = "Another post already uses this web address. Choose a different one."
 
 
@@ -85,6 +89,33 @@ class PostService:
             The page of posts.
         """
         query = self.postRepository.buildListQuery(status, tagSlug, search.strip())
+        return await self.readQueryPage(query, page, pageSize)
+
+    async def listOwnPosts(self, account: Account, page: int, pageSize: int) -> PostListResponse:
+        """Read one page of the posts that a person wrote, drafts included.
+
+        Args:
+            account: The signed-in blog user.
+            page: The page number, starting at 1.
+            pageSize: Posts per page.
+
+        Returns:
+            The posts, last edited first, and the total number.
+        """
+        query = self.postRepository.buildOwnPostsQuery(account.id)
+        return await self.readQueryPage(query, page, pageSize)
+
+    async def readQueryPage(self, query: Select[tuple[Post]], page: int, pageSize: int) -> PostListResponse:
+        """Read one page of a query's posts and count all matches.
+
+        Args:
+            query: The sorted query for the whole list.
+            page: The page number, starting at 1.
+            pageSize: Posts per page.
+
+        Returns:
+            The page of posts.
+        """
         posts = await self.postRepository.getPage(query, offset=(page - 1) * pageSize, limit=pageSize)
         total = await self.postRepository.count(query)
         summaries = [PostSummaryResponse.model_validate(post) for post in posts]
@@ -120,6 +151,22 @@ class PostService:
         post = await self.findPost(postId)
         return PostResponse.model_validate(post)
 
+    async def getOwnPost(self, account: Account, postId: int) -> PostResponse:
+        """Read a post that the person wrote.
+
+        Args:
+            account: The signed-in blog user.
+            postId: The post ID.
+
+        Returns:
+            The post, published or not.
+
+        Raises:
+            NotFoundError: If there is no such post or someone else wrote it.
+        """
+        post = await self.findOwnPost(account, postId)
+        return PostResponse.model_validate(post)
+
     async def listPublishedTags(self) -> list[TagWithCountResponse]:
         """List the tags readers can browse.
 
@@ -135,7 +182,7 @@ class PostService:
         """Create a post as a draft, or publish it at once.
 
         Args:
-            author: The administrator writing the post.
+            author: The person writing the post.
             newPost: The post's content.
 
         Returns:
@@ -206,6 +253,48 @@ class PostService:
             raise ConflictError(SLUG_TAKEN_MESSAGE) from error
         return PostResponse.model_validate(post)
 
+    async def createOwnPost(self, account: Account, postInput: PostInput) -> PostResponse:
+        """Create a post by a blog user. It waits for approval if the blog asks for that.
+
+        Args:
+            account: The signed-in blog user.
+            postInput: The post's content.
+
+        Returns:
+            The stored post.
+
+        Raises:
+            ConflictError: If the chosen slug is taken.
+            InvalidInputError: If the chosen slug or a tag has no letters or digits.
+        """
+        # Users can't choose the author name, so nobody can write in another person's name.
+        content = postInput.model_dump(exclude={"author_name"})
+        newPost = NewPostInput(**content, publish=not USER_POSTS_NEED_APPROVAL)
+        return await self.createPost(account, newPost)
+
+    async def updateOwnPost(self, account: Account, postId: int, postInput: PostInput) -> PostResponse:
+        """Replace the content of a post that the person wrote.
+
+        Args:
+            account: The signed-in blog user.
+            postId: The post ID.
+            postInput: The new content.
+
+        Returns:
+            The stored post, which waits for approval again if the blog asks for that.
+
+        Raises:
+            NotFoundError: If there is no such post or someone else wrote it.
+            ConflictError: If the chosen slug is taken.
+            InvalidInputError: If the chosen slug or a tag has no letters or digits.
+        """
+        await self.findOwnPost(account, postId)
+        updatedPost = await self.updatePost(postId, postInput.model_copy(update={"author_name": None}))
+        if USER_POSTS_NEED_APPROVAL:
+            # Otherwise, someone could get a harmless text approved and then replace it.
+            return await self.unpublishPost(postId)
+        return updatedPost
+
     async def publishPost(self, postId: int) -> PostResponse:
         """Make a post visible to readers. It keeps its first publish date.
 
@@ -252,6 +341,40 @@ class PostService:
         """
         post = await self.findPost(postId)
         await self.postRepository.delete(post)
+
+    async def deleteOwnPost(self, account: Account, postId: int) -> None:
+        """Delete a post that the person wrote, and its comments, permanently.
+
+        Args:
+            account: The signed-in blog user.
+            postId: The post ID.
+
+        Raises:
+            NotFoundError: If there is no such post or someone else wrote it.
+        """
+        await self.findOwnPost(account, postId)
+        await self.deletePost(postId)
+
+    async def findOwnPost(self, account: Account, postId: int) -> Post:
+        """Find a post that the person must have written.
+
+        Someone else's post gives the same answer as a missing one, so that nobody
+        learns which drafts exist.
+
+        Args:
+            account: The signed-in blog user.
+            postId: The post ID.
+
+        Returns:
+            The post from the database.
+
+        Raises:
+            NotFoundError: If there is no such post or someone else wrote it.
+        """
+        post = await self.findPost(postId)
+        if post.author_account_id != account.id:
+            raise NotFoundError("This post doesn't exist.")
+        return post
 
     async def findPost(self, postId: int) -> Post:
         """Find a post that must exist.
@@ -308,7 +431,7 @@ class PostService:
         return await self.tagRepository.getOrCreateTags(tagNamesBySlug)
 
     async def checkChosenSlug(self, chosenSlug: str, postId: int | None) -> str:
-        """Check a slug that the administrator entered.
+        """Check a slug that the writer entered.
 
         Args:
             chosenSlug: The entered slug.

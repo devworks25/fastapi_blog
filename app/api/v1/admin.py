@@ -211,7 +211,7 @@ async def uploadImage(
     """Store a cover image.
 
     Args:
-        file: A JPEG, PNG or WebP image of up to 8 MB.
+        file: A JPEG, PNG, WebP or AVIF image of up to 8 MB.
         imageService: Does the work.
 
     Returns:
@@ -230,6 +230,7 @@ async def uploadImage(
 async def readAllComments(
     page: PageNumber = 1,
     page_size: PageSize = 30,
+    is_hidden: bool | None = None,
     commentService: CommentService = Depends(getCommentService),
 ) -> CommentListResponse:
     """List all comments, hidden ones included.
@@ -237,12 +238,13 @@ async def readAllComments(
     Args:
         page: The page number, starting at 1.
         page_size: Comments per page.
+        is_hidden: Only hidden or only visible comments. Hidden ones wait for approval.
         commentService: Does the work.
 
     Returns:
         One page of comments, newest first.
     """
-    return await commentService.listAllComments(page, page_size)
+    return await commentService.listAllComments(page, page_size, is_hidden)
 
 
 @router.post(
@@ -289,3 +291,21 @@ async def showComment(
         NotFoundError: If there is no such comment.
     """
     return await commentService.setCommentHidden(commentId, False)
+
+
+@router.delete(
+    "/comments/{commentId}", status_code=status.HTTP_204_NO_CONTENT, responses={404: {"model": ErrorResponse}}
+)
+async def removeAnyComment(
+    commentId: DatabaseId, commentService: CommentService = Depends(getCommentService)
+) -> None:
+    """Delete a comment permanently, whoever wrote it.
+
+    Args:
+        commentId: The comment ID.
+        commentService: Does the work.
+
+    Raises:
+        NotFoundError: If there is no such comment.
+    """
+    await commentService.deleteAnyComment(commentId)

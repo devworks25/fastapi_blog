@@ -1,13 +1,50 @@
-"""Sign-in endpoints for both logins. They answer with JSON, not with pages."""
+"""Sign-in endpoints for both logins, and the sign-up. They answer with JSON, not with pages."""
 
 from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from app.auth.sign_in import SignInService
-from app.dependencies import getAdminSignInService, getUserSignInService
-from app.schemas.account import SignInResponse
+from app.auth.sign_up import SignUpService
+from app.dependencies import (
+    getAdminSignInService,
+    getSignUpService,
+    getUserSignInService,
+)
+from app.schemas.account import SignInResponse, SignUpInput, SignUpResponse
+from app.schemas.common import ErrorResponse
 
 router = APIRouter(prefix="/auth", tags=["Sign-in"])
+
+
+@router.post(
+    "/user/signup",
+    response_model=SignUpResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses={409: {"model": ErrorResponse}, 429: {"model": ErrorResponse}},
+)
+async def signUpUser(
+    signUpInput: SignUpInput,
+    request: Request,
+    signUpService: SignUpService = Depends(getSignUpService),
+) -> SignUpResponse:
+    """Create a new blog user. Nobody can become an administrator here.
+
+    Args:
+        signUpInput: The five fields of the form.
+        request: The request, which knows where it came from.
+        signUpService: Does the work.
+
+    Returns:
+        The email address and where to sign in.
+
+    Raises:
+        ConflictError: If the email address already has an account.
+        InvalidInputError: If Okta doesn't accept the password or another value.
+        ServiceUnavailableError: If sign-up isn't configured, or Okta or Redis is unreachable.
+        TooManyRequestsError: If there were too many sign-ups in the last hour.
+    """
+    networkAddress = request.client.host if request.client else "unknown"
+    return await signUpService.signUp(signUpInput, networkAddress)
 
 
 @router.get("/user/login", status_code=status.HTTP_303_SEE_OTHER, response_class=RedirectResponse)

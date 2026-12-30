@@ -270,6 +270,68 @@ curl http://localhost:8000/api/v1/posts/my-first-post/comments \
 
 A token works for one hour. After that you get 401. Sign in again to get a new one.
 
+## Step 14: Let new users sign up
+
+You need this step only when your frontend has a sign-up form. The form sends the values to the blog, and the blog creates the person in Okta. For that, the blog gets a second, small application. It may only add people to one group, so its key can't be used to create an administrator.
+
+The blog's sign-in application stays as it is.
+
+### The group for blog users
+
+1. Go to **Directory > Groups**. If there is no group for blog users yet, add one with the name `blog-users`.
+2. Open the group. The last part of the address in your browser is its ID, which starts with `00g`. Copy it for later.
+3. In the application **FastAPI Blog**, open the tab **Assignments** and check that this group is assigned. If the second access rule from step 7 names groups, it must include this group.
+
+### The application
+
+1. Go to **Applications and Resources > Applications** and click **Create App Integration**.
+2. Choose **API Services**, click **Next**, enter the name `Blog sign-up` and click **Save**.
+3. On the tab **General**, under **Client Credentials**, click **Edit** and choose **Public key / Private key**.
+4. Choose **Save keys in Okta**, click **Add key**, then **Generate new key**.
+5. Under **Private key**, keep the format **JSON** and click **Copy to clipboard**. Okta shows this key only once. Click **Done**, then **Save**.
+6. Under **General Settings**, click **Edit** and clear the checkbox for **Proof of possession** (DPoP). Click **Save**. The blog doesn't support this extra check. Change it only for this application.
+7. On the tab **Okta API Scopes**, grant `okta.users.manage` and nothing else.
+
+### Its permissions
+
+1. Go to **Security > Administrators > Resources** and click **Create new resource set**. Name it `Blog users`.
+2. Add the resource type **Users** and choose the group `blog-users`. Then add the type **Groups** and choose the same group. Don't select **Constrain to all users** or **Constrain to all groups**. Click **Create**.
+3. On the tab **Roles**, create the role `Blog sign-up` with exactly these permissions:
+   - **Create users**
+   - **Edit users' group membership**
+   - **Manage group membership**
+4. Open the application **Blog sign-up**, go to the tab **Admin Roles** and add an assignment with this role and this resource set. If Okta already gave the application another role, such as Super Administrator, remove that one.
+
+### Make people confirm their email address
+
+A person created this way hasn't proved that the email address is theirs. Let Okta ask for that at the first sign-in:
+
+1. Go to **Security > Authenticators > Enrollment** and open the policy that applies to blog users.
+2. Set **Email** to **Required**.
+3. In the application **FastAPI Blog**, check that the sign-in policy asks for two factors.
+
+### Put the values in .env
+
+```bash
+OKTA_SIGNUP_CLIENT_ID=
+OKTA_SIGNUP_PRIVATE_KEY='{"kty":"RSA", ...}'
+OKTA_USER_GROUP_ID=
+```
+
+Paste the whole private key between the single quotes. It may have several lines. Treat it like a password: never put it in a chat, an email or the React app. Then run `docker compose up -d fastapi`.
+
+### Try it
+
+```bash
+curl -i http://localhost:8000/auth/user/signup \
+  -H "Content-Type: application/json" \
+  -d '{"first_name": "Asha", "last_name": "Rao", "email": "PUT-AN-ADDRESS-YOU-CAN-READ", "password": "CHOOSE-ONE", "confirm_password": "CHOOSE-ONE"}'
+```
+
+**Check:** the answer starts with `HTTP/1.1 201 Created`. The person is in **Directory > People** and in the group `blog-users`, and in no administrator group. Sign in at http://localhost:8000/auth/user/login as this person. Okta must ask for a code from the email address before the blog shows a token. If it doesn't, check the two email settings above.
+
+Delete the person in Okta afterwards. The free plan allows only 10 active users, so real visitors need a paid plan.
+
 ## If something goes wrong
 
 | What you see | What to do |
@@ -282,6 +344,8 @@ A token works for one hour. After that you get 401. Sign in again to get a new o
 | "This area is for blog administrators only" | The `groups` claim is missing from the token (step 6), or you aren't in `blog-admins` (step 2). |
 | "This sign-in is no longer valid" | It took longer than 10 minutes, or the page was reloaded. Start again at the login address. |
 | "Okta can't be reached right now" | Check your internet connection and the issuer address in `.env`. |
+| "Sign-up isn't configured yet" | Fill in the three values from step 14 and run `docker compose up -d fastapi`. |
+| "Sign-up is unavailable right now" | Run `docker compose logs fastapi`. 400 or 401 at the address `/oauth2/v1/token` means a wrong client ID or key, a missing scope, or that the DPoP checkbox is still on. 403 at `/api/v1/users` means that the role, the resource set or the group ID is wrong. |
 | 401 with a new token | The token was copied incompletely or with its quotation marks, or it belongs to the other login. |
 
 ## If you can't add an authorization server
@@ -303,4 +367,6 @@ Use the server named `default`, which already exists.
 - [Set up your org](https://developer.okta.com/docs/guides/set-up-org/main/)
 - [Create OpenID Connect app integrations](https://help.okta.com/en-us/content/topics/apps/apps_app_integration_wizard_oidc.htm)
 - [Create an authorization server](https://developer.okta.com/docs/guides/customize-authz-server/main/)
+- [Create an API Services application](https://developer.okta.com/docs/guides/implement-oauth-for-okta-serviceapp/main/)
+- [Permissions of an administrator role](https://help.okta.com/oie/en-us/content/topics/security/custom-admin-role/about-role-permissions.htm)
 - [Add a groups claim](https://developer.okta.com/docs/guides/customize-tokens-groups-claim/main/)

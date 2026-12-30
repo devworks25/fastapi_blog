@@ -70,7 +70,7 @@ It differs from the guide on purpose in these points:
 |---|---|---|
 | `dependencies.py` | `auth`, `core`, `services`, `models` | The session, the caller and the services |
 | `app/api` | `dependencies.py`, `auth`, `services`, `models`, `schemas` | Endpoints |
-| `app/auth` | `core`, `services`, `models`, `schemas` | The two Okta logins |
+| `app/auth` | `core`, `services`, `models`, `schemas` | The two Okta logins and the sign-up |
 | `app/core` | `auth`, `models` | Token checks and the log |
 | `app/services` | `repositories`, `models`, `schemas` | Blog rules |
 | `app/repositories` | `models` | Database queries |
@@ -96,9 +96,11 @@ Expected problems raise an error from `app/exceptions.py`, which carries the HTT
 | 403 | The caller is known but not allowed |
 | 404 | The item doesn't exist or isn't visible to the caller |
 | 409 | The web address is already used by another post |
+| 409 | The email address of a sign-up already has an account |
 | 422 | A value is missing or not acceptable |
+| 429 | Too many sign-ups in the last hour |
 | 500 | Something unexpected went wrong. The log has the details, the answer doesn't. |
-| 503 | PostgreSQL, Redis or Okta can't be reached, or a login isn't configured |
+| 503 | PostgreSQL, Redis or Okta can't be reached, or a login or the sign-up isn't configured |
 
 ## Database changes
 

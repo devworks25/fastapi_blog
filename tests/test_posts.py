@@ -122,15 +122,17 @@ async def testDeletingPostRemovesComments(
     assert (await client.delete(f"/api/v1/admin/posts/{post['id']}", headers=adminHeaders)).status_code == 404
 
 
-async def testImageUpload(client: AsyncClient, adminHeaders: dict[str, str]) -> None:
+@pytest.mark.parametrize("imageFormat", ["JPEG", "PNG", "WEBP", "AVIF"])
+async def testImageUpload(client: AsyncClient, adminHeaders: dict[str, str], imageFormat: str) -> None:
     """Images are stored as WebP and served. Other files are refused."""
     picture = BytesIO()
-    Image.new("RGB", (3000, 1000), "teal").save(picture, "PNG")
+    Image.new("RGB", (3000, 1000), "teal").save(picture, imageFormat)
     files = {"file": ("a.png", picture.getvalue(), "image/png")}
     response = await client.post("/api/v1/admin/images", files=files, headers=adminHeaders)
     assert response.status_code == 201
     stored = await client.get(response.json()["path"])
-    assert Image.open(BytesIO(stored.content)).size == (2000, 667)
+    storedPicture = Image.open(BytesIO(stored.content))
+    assert (storedPicture.format, storedPicture.size) == ("WEBP", (2000, 667))
     for content in (b"<svg onload=alert(1)>", picture.getvalue()[:200], b"x" * (8 * 1024 * 1024 + 1)):
         files = {"file": ("a.png", content, "image/png")}
         assert (

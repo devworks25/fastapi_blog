@@ -11,7 +11,7 @@ TagName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 
 
 class PostInput(BaseModel):
-    """What an administrator can set on a post."""
+    """What the writer can set on a post."""
 
     model_config = ConfigDict(str_strip_whitespace=True)
 

@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends, status
 
-from app.dependencies import getCommentService, requireUser
+from app.dependencies import getCommentService, requireAccount, requireUser
 from app.models import Account
 from app.schemas.comment import CommentInput, CommentResponse
 from app.schemas.common import DatabaseId, ErrorResponse
@@ -41,10 +41,10 @@ async def readComments(
 async def writeComment(
     slug: str,
     commentInput: CommentInput,
-    account: Account = Depends(requireUser),
+    account: Account = Depends(requireAccount),
     commentService: CommentService = Depends(getCommentService),
 ) -> CommentResponse:
-    """Add a comment as the signed-in blog user.
+    """Add a comment. One by a blog user waits for approval, one by an administrator is public.
 
     Args:
         slug: The post's web address part.
@@ -56,7 +56,7 @@ async def writeComment(
         The new comment.
 
     Raises:
-        NotAuthenticatedError: If the caller has no valid blog user token.
+        NotAuthenticatedError: If the caller has no valid token.
         NotFoundError: If the post doesn't exist or is a draft.
     """
     return await commentService.createComment(account, slug, commentInput)

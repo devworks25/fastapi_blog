@@ -2,13 +2,14 @@
 
 from fastapi import APIRouter
 
-from app.api.v1 import admin, comments, posts, users
+from app.api.v1 import admin, comments, my_posts, posts, users
 from app.config import getSettings
 
 router = APIRouter(prefix="/api/v1")
 router.include_router(posts.router)
 router.include_router(comments.router)
 router.include_router(users.router)
+router.include_router(my_posts.router)
 router.include_router(admin.router)
 
 if getSettings().chat_enabled:

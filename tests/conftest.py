@@ -14,6 +14,8 @@ TEST_SETTINGS = {
     "OKTA_CLIENT_ID": "blog-client",
     "OKTA_CLIENT_SECRET": "blog-secret",
     "OKTA_ADMIN_GROUP": "blog-admins",
+    "OKTA_SIGNUP_CLIENT_ID": "signup-client",
+    "OKTA_USER_GROUP_ID": "group-of-users",
     "CHAT_ENABLED": "false",
 }
 os.environ.update(TEST_SETTINGS)
@@ -28,10 +30,11 @@ from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
 from httpx import AsyncClient  # noqa: E402
+from pydantic import SecretStr  # noqa: E402
 from sqlalchemy import Engine, NullPool, create_engine, text  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncSession  # noqa: E402
 
-from app.auth import okta_client, sign_in  # noqa: E402
+from app.auth import okta_client, sign_in, sign_up  # noqa: E402
 from app.auth.okta_logins import loadAdminLogin, loadUserLogin  # noqa: E402
 from app.config import PROJECT_ROOT, getSettings  # noqa: E402
 from app.core import security  # noqa: E402
@@ -156,6 +159,8 @@ async def okta(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[FakeOkta]:
 
     monkeypatch.setattr(okta_client, "openHttpClient", openFakeClient)
     monkeypatch.setattr(sign_in, "openRedis", openTestRedis)
+    monkeypatch.setattr(sign_up, "openRedis", openTestRedis)
+    monkeypatch.setattr(getSettings(), "okta_signup_private_key", SecretStr(fake.exportSignUpKey()))
     monkeypatch.setattr(security, "signingKeyCache", security.SigningKeyCache())
     yield fake
     await testStore.aclose()

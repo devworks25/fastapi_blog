@@ -41,6 +41,11 @@ class Settings(BaseSettings):
     okta_client_secret: SecretStr = SecretStr("")
     okta_admin_group: str = Field(default="blog-admins", min_length=1)
 
+    # Only for the sign-up. Its own Okta application may add people to the user group.
+    okta_signup_client_id: str = ""
+    okta_signup_private_key: SecretStr = SecretStr("")
+    okta_user_group_id: str = ""
+
     chat_enabled: bool = False
 
     @model_validator(mode="after")

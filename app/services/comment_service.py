@@ -3,7 +3,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.exceptions import NotAllowedError, NotFoundError
-from app.models import Account, Comment
+from app.models import Account, AccountRole, Comment
 from app.repositories.comment_repo import CommentRepository
 from app.schemas.comment import (
     AdminCommentResponse,
@@ -12,6 +12,10 @@ from app.schemas.comment import (
     CommentResponse,
 )
 from app.services.post_service import PostService
+
+# With True, readers see a blog user's comment only after an administrator shows it.
+# With False, new comments appear at once.
+COMMENTS_NEED_APPROVAL = True
 
 
 class CommentService:
@@ -42,17 +46,20 @@ class CommentService:
         comments = await self.commentRepository.getVisibleComments(post.id)
         return [CommentResponse.model_validate(comment) for comment in comments]
 
-    async def listAllComments(self, page: int, pageSize: int) -> CommentListResponse:
+    async def listAllComments(
+        self, page: int, pageSize: int, isHidden: bool | None = None
+    ) -> CommentListResponse:
         """Read one page of all comments for moderation.
 
         Args:
             page: The page number, starting at 1.
             pageSize: Comments per page.
+            isHidden: Only hidden or only visible comments, or None for all.
 
         Returns:
             The comments, newest first, and the total number.
         """
-        query = self.commentRepository.buildModerationQuery()
+        query = self.commentRepository.buildModerationQuery(isHidden)
         comments = await self.commentRepository.getPage(query, offset=(page - 1) * pageSize, limit=pageSize)
         total = await self.commentRepository.count(query)
         responses = [AdminCommentResponse.model_validate(comment) for comment in comments]
@@ -62,7 +69,7 @@ class CommentService:
         """Add a comment to a published post.
 
         Args:
-            account: The signed-in blog user.
+            account: The signed-in person, from either login.
             slug: The post's web address part.
             commentInput: The comment text.
 
@@ -74,7 +81,10 @@ class CommentService:
         """
         post = await self.postService.findPublishedPost(slug)
         comment = await self.commentRepository.create(
-            post_id=post.id, account_id=account.id, body=commentInput.body
+            post_id=post.id,
+            account_id=account.id,
+            body=commentInput.body,
+            is_hidden=COMMENTS_NEED_APPROVAL and account.role != AccountRole.admin,
         )
         return CommentResponse.model_validate(comment)
 
@@ -92,6 +102,18 @@ class CommentService:
         comment = await self.findComment(commentId)
         if comment.account_id != account.id:
             raise NotAllowedError("You can only delete your own comments.")
+        await self.commentRepository.delete(comment)
+
+    async def deleteAnyComment(self, commentId: int) -> None:
+        """Delete a comment for an administrator, whoever wrote it.
+
+        Args:
+            commentId: The comment ID.
+
+        Raises:
+            NotFoundError: If there is no such comment.
+        """
+        comment = await self.findComment(commentId)
         await self.commentRepository.delete(comment)
 
     async def setCommentHidden(self, commentId: int, isHidden: bool) -> AdminCommentResponse:

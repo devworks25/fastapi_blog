@@ -34,7 +34,7 @@ ADMIN_OPERATIONS = listOperations("/api/v1/admin")
 
 def testAdminOperationsAreFound() -> None:
     """Make sure the checks below cover the whole admin API."""
-    assert len(ADMIN_OPERATIONS) == 12
+    assert len(ADMIN_OPERATIONS) == 13
 
 
 @pytest.mark.parametrize(("method", "path"), ADMIN_OPERATIONS)

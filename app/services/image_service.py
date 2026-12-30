@@ -13,7 +13,7 @@ from app.schemas.post import ImageResponse
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 MAX_PIXELS = 40_000_000
 MAX_SIDE_LENGTH = 2000
-ALLOWED_FORMATS = ("JPEG", "PNG", "WEBP")
+ALLOWED_FORMATS = ("JPEG", "PNG", "WEBP", "AVIF")
 
 
 class ImageService:
@@ -95,4 +95,4 @@ def readPicture(imageBytes: bytes) -> Image.Image:
         isTransparent = "A" in picture.getbands() or "transparency" in picture.info
         return picture.convert("RGBA" if isTransparent else "RGB")
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
-        raise InvalidInputError("The file isn't a readable JPEG, PNG or WebP image.") from error
+        raise InvalidInputError("The file isn't a readable JPEG, PNG, WebP or AVIF image.") from error

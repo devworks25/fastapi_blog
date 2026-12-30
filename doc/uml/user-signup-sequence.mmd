@@ -1,0 +1,29 @@
+sequenceDiagram
+    autonumber
+    actor person as New user
+    participant react as React app
+    participant app as FastAPI app
+    participant redis as Redis
+    participant okta as Okta
+    person->>react: Fill in the five fields
+    react->>app: POST /auth/user/signup
+    app->>app: Check the fields and that the passwords match
+    app->>redis: Count the sign-ups of the last hour
+    alt Too many sign-ups
+        app-->>react: 429, try again later
+    else Within the limits
+        app->>okta: Ask for a token, signed with the private key
+        okta-->>app: Token that may create users
+        app->>okta: Create the person in the blog users group
+        alt Email address already exists
+            okta-->>app: Refused
+            app-->>react: 409, sign in instead
+        else Okta doesn't accept the password
+            okta-->>app: Refused with the reason
+            app-->>react: 422 with the reason
+        else Created
+            okta-->>app: Created
+            app-->>react: 201 with the sign-in address
+            person->>react: Continue to the blog user login
+        end
+    end

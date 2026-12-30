@@ -57,3 +57,30 @@ async def testDraftsTakeNoComments(
     """A draft looks missing to commenters."""
     path = f"/api/v1/posts/{(await createPost(publish=False))['slug']}/comments"
     assert (await client.post(path, json={"body": "Hi"}, headers=userHeaders)).status_code == 404
+
+
+async def testCommentsWaitForApproval(
+    client: AsyncClient,
+    createPost: Callable[..., Awaitable[dict]],
+    userHeaders: dict[str, str],
+    adminHeaders: dict[str, str],
+) -> None:
+    """A user's comment is hidden until an admin shows it, and an admin's answer is public."""
+    path = f"/api/v1/posts/{(await createPost())['slug']}/comments"
+    waiting = (await client.post(path, json={"body": "Question?"}, headers=userHeaders)).json()
+    assert waiting["is_hidden"] is True
+    assert (await client.get(path)).json() == []
+
+    answer = (await client.post(path, json={"body": "Answer."}, headers=adminHeaders)).json()
+    assert (answer["is_hidden"], answer["account"]["role"]) == (False, "admin")
+    waitingPath = "/api/v1/admin/comments?is_hidden=true"
+    assert [item["id"] for item in (await client.get(waitingPath, headers=adminHeaders)).json()["data"]] == [
+        waiting["id"]
+    ]
+
+    await client.post(f"/api/v1/admin/comments/{waiting['id']}/show", headers=adminHeaders)
+    assert len((await client.get(path)).json()) == 2
+    adminPath = f"/api/v1/admin/comments/{waiting['id']}"
+    assert (await client.delete(adminPath, headers=adminHeaders)).status_code == 204
+    assert (await client.delete(adminPath, headers=adminHeaders)).status_code == 404
+    assert [item["id"] for item in (await client.get(path)).json()] == [answer["id"]]

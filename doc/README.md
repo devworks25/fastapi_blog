@@ -40,6 +40,12 @@ Each endpoint calls one service. A service holds the rules and uses repositories
 
 ![User login sequence](uml/user-login-sequence.svg)
 
+### Blog user sign-up
+
+A form in the React app sends the values to the API, which creates the person in Okta. The password only passes through. The blog never stores or logs it.
+
+![User sign-up sequence](uml/user-signup-sequence.svg)
+
 ### Administrator login
 
 Three things differ from the user login: Okta always asks for a fresh sign-in, the `blog.admin` scope and the `blog-admins` group are required, and the returned token only works for `/api/v1/admin`.
