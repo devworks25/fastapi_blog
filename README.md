@@ -37,7 +37,7 @@ app/
   middleware.py      Request log, security headers and access for a frontend
   api/
     router.py        Collects all endpoints
-    v1/              Endpoints: auth, posts, comments, users, admin, chat
+    v1/              Endpoints: auth, posts, comments, users, admin, chat, chat agent
   auth/              The Okta logins
   core/              Token checks (security.py) and the log (logging.py)
   models/            Database tables
@@ -65,4 +65,5 @@ The tests use their own databases and a stand-in for Okta, so they never touch y
 - [Setup guide](doc/setup-guide.md): environment variables, upgrades and common problems
 - [Diagrams](doc/README.md): architecture, database, UML models and flows
 - [Coding standards](doc/coding-standards.md): function names, docstrings and code structure
+- [Chat agent](doc/chat-agent.md): the AI in the website's chat window
 - [Chat assistant](doc/chat-assistant.md): the optional FAQ assistant

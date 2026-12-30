@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     okta_admin_group: str = Field(default="blog-admins", min_length=1)
     okta_agent_group: str = Field(default="blog-agents", min_length=1)
 
+    # The chat agent. It uses the blog only through the MCP gateway of fast_api_blog_mcp.
+    openai_api_key: SecretStr = SecretStr("")
+    openai_chat_model: str = "gpt-4o-mini"
+    mcp_gateway_url: str = "http://localhost:8100/me/mcp"
+
     chat_enabled: bool = False
 
     @model_validator(mode="after")
