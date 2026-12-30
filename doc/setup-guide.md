@@ -25,7 +25,7 @@ Migrations never run by themselves, so an update can't change your data before y
 
 ## 2. Connect Okta
 
-Follow [Okta setup, step by step](okta-setup.md). You need one Okta account with one application, which serves all logins. The guide starts with creating the account and ends with both logins working.
+Follow [Okta setup, step by step](okta-setup.md). You need one Okta account with one application, which serves all logins. The guide starts with creating the account and ends with the sign-up and all logins working.
 
 ## 3. Environment variables
 
@@ -51,7 +51,7 @@ Follow [Okta setup, step by step](okta-setup.md). You need one Okta account with
 | `OKTA_ADMIN_GROUP` | `blog-admins` | Group that every administrator must be in |
 | `OKTA_AGENT_GROUP` | `blog-agents` | Group that every agent must be in |
 
-New people sign up in Okta's form, see [step 14 of the Okta guide](okta-setup.md#step-14-let-new-users-sign-up).
+New people sign up in Okta's form, see [step 8 of the Okta guide](okta-setup.md#step-8-let-new-people-sign-up).
 
 While `OKTA_ISSUER` or `OKTA_CLIENT_ID` is empty, signing in is switched off, and the endpoints that need it answer 503.
 
@@ -134,7 +134,7 @@ docker compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTG
 
 Import http://localhost:8000/openapi.json into a tool such as Postman to get every endpoint with its fields.
 
-Reading posts needs no token. For the other endpoints, sign in as shown in [steps 10 and 11 of the Okta guide](okta-setup.md#step-10-sign-in-as-a-blog-user) and send the `access_token` in the `Authorization: Bearer` header. For example, this publishes a post:
+Reading posts needs no token. For the other endpoints, get a token as shown in [step 14 of the Okta guide](okta-setup.md#step-14-call-the-api-with-a-token) and send the `access_token` in the `Authorization: Bearer` header. For example, this publishes a post:
 
 ```bash
 curl http://localhost:8000/api/v1/admin/posts \

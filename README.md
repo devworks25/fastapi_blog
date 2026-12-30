@@ -61,7 +61,7 @@ The tests use their own databases and a stand-in for Okta, so they never touch y
 
 ## Documentation
 
-- [Okta setup](doc/okta-setup.md): from creating an account to both logins working
+- [Okta setup](doc/okta-setup.md): from creating an account to the sign-up and all logins working
 - [Setup guide](doc/setup-guide.md): environment variables, upgrades and common problems
 - [Diagrams](doc/README.md): architecture, database, UML models and flows
 - [Coding standards](doc/coding-standards.md): function names, docstrings and code structure

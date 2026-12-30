@@ -48,7 +48,7 @@ New people fill in Okta's form inside the React app and come back signed in. The
 
 ### Administrator login
 
-Three things differ from the user login: Okta always asks for a fresh sign-in, the `blog.admin` scope and the `blog-admins` group are required, and the returned token only works for `/api/v1/admin`.
+Three things differ from the user login: Okta always asks for a fresh sign-in, the `blog.admin` scope and the administrator group are required, and the returned token only works for `/api/v1/admin`.
 
 ![Administrator login sequence](uml/admin-login-sequence.svg)
 
