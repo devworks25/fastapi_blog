@@ -10,19 +10,20 @@ from app.models.base import Base
 
 
 class AccountRole(StrEnum):
-    """Which of the two logins an account belongs to."""
+    """Which of the three logins an account belongs to."""
 
     user = "user"
     admin = "admin"
+    agent = "agent"
 
 
 class Account(Base):
-    """A person who has signed in through one of the two Okta logins."""
+    """A person who has signed in through one of the Okta logins."""
 
     __tablename__ = "accounts"
     __table_args__ = (
         UniqueConstraint("role", "issuer", "okta_user_id", name="uq_accounts_identity"),
-        CheckConstraint("role IN ('user', 'admin')", name="ck_accounts_role"),
+        CheckConstraint("role IN ('user', 'admin', 'agent')", name="ck_accounts_role"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

@@ -24,22 +24,9 @@ def createPrivateKey() -> rsa.RSAPrivateKey:
     return rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
 
-def refuseValue(reason: str) -> httpx.Response:
-    """Build Okta's answer to a value that it doesn't accept.
-
-    Args:
-        reason: Okta's explanation.
-
-    Returns:
-        Status 400 with the explanation.
-    """
-    errorCauses = [{"errorSummary": reason}]
-    return httpx.Response(400, json={"errorCode": "E0000001", "errorCauses": errorCauses})
-
-
 @dataclass
 class FakeOkta:
-    """One application and one authorization server for both logins, like the real setup."""
+    """One application and one authorization server for all logins, like the real setup."""
 
     oktaLogins: tuple[OktaLogin, ...]
     keys: dict[str, rsa.RSAPrivateKey] = field(default_factory=dict)
@@ -47,10 +34,6 @@ class FakeOkta:
     names: dict[str, str] = field(default_factory=dict)
     isReachable: bool = True
     keyDownloads: int = 0
-    signUpKey: rsa.RSAPrivateKey = field(default_factory=createPrivateKey)
-    people: list[dict[str, Any]] = field(default_factory=list)
-    usedProofs: list[str] = field(default_factory=list)
-    refusal: httpx.Response | None = None
 
     def signToken(self, oktaLogin: OktaLogin, claims: dict[str, Any], signingIssuer: str = "") -> str:
         """Sign claims the way the server would.
@@ -113,12 +96,36 @@ class FakeOkta:
         )
         code = f"code-{len(self.pendingCodes)}"
         self.pendingCodes[code] = {
+            "grantType": "authorization_code",
             "oktaLogin": oktaLogin,
             "query": query,
             "userId": userId,
             "idChanges": idChanges,
         }
         return {"code": code, "state": query["state"]}
+
+    def approveSignUpForm(self, signUpForm: dict[str, Any], userId: str = "00u1") -> dict[str, str]:
+        """Act as a person who completes Okta's form in the React app.
+
+        Args:
+            signUpForm: The values that the blog gave the form.
+            userId: The Okta user ID.
+
+        Returns:
+            The callback parameters: interaction_code and state.
+        """
+        oktaLogin = next(
+            oktaLogin for oktaLogin in self.oktaLogins if oktaLogin.scopes.split() == signUpForm["scopes"]
+        )
+        code = f"interaction-{len(self.pendingCodes)}"
+        self.pendingCodes[code] = {
+            "grantType": "interaction_code",
+            "oktaLogin": oktaLogin,
+            "query": signUpForm,
+            "userId": userId,
+            "idChanges": {},
+        }
+        return {"interaction_code": code, "state": signUpForm["state"]}
 
     def handleRequest(self, request: httpx.Request) -> httpx.Response:
         """Answer the blog's calls to Okta.
@@ -135,10 +142,6 @@ class FakeOkta:
         if not self.isReachable:
             raise httpx.ConnectError("Unreachable", request=request)
         address = str(request.url)
-        if address == "https://okta.test/oauth2/v1/token":
-            return self.answerSignUpTokenRequest(request)
-        if address == "https://okta.test/api/v1/users?activate=true":
-            return self.answerNewPerson(request)
         oktaLogin = next(
             oktaLogin for oktaLogin in self.oktaLogins if address.startswith(oktaLogin.issuer + "/")
         )
@@ -162,76 +165,11 @@ class FakeOkta:
             )
         return httpx.Response(404)
 
-    def exportSignUpKey(self) -> str:
-        """Write the private key of the sign-up in the format that Okta's Admin Console uses.
-
-        Returns:
-            The private key as JSON.
-        """
-        keyData = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(self.signUpKey))
-        return json.dumps({**keyData, "kid": "signup-key"})
-
-    def answerSignUpTokenRequest(self, request: httpx.Request) -> httpx.Response:
-        """Check the proof of the sign-up application as strictly as Okta does.
-
-        Args:
-            request: The outgoing request.
-
-        Returns:
-            A token, or status 401 when the proof is wrong.
-        """
-        form = {name: values[0] for name, values in parse_qs(request.content.decode()).items()}
-        proof = form["client_assertion"]
-        try:
-            claims = jwt.decode(
-                proof,
-                self.signUpKey.public_key(),
-                algorithms=["RS256"],
-                audience=str(request.url),
-                issuer="signup-client",
-                options={"require": ["exp", "sub", "jti"]},
-            )
-        except jwt.PyJWTError:
-            return httpx.Response(401, json={"error": "invalid_client"})
-        isCorrect = (
-            claims["sub"] == "signup-client"
-            and claims["exp"] <= time.time() + 3600
-            and claims["jti"] not in self.usedProofs
-            and jwt.get_unverified_header(proof)["kid"] == "signup-key"
-            and form["grant_type"] == "client_credentials"
-            and form["scope"] == "okta.users.manage"
-            and form["client_assertion_type"] == "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
-        )
-        if not isCorrect:
-            return httpx.Response(401, json={"error": "invalid_client"})
-        self.usedProofs.append(claims["jti"])
-        return httpx.Response(200, json={"access_token": "signup-token", "token_type": "Bearer"})
-
-    def answerNewPerson(self, request: httpx.Request) -> httpx.Response:
-        """Create a person, or refuse an email address that is already used.
-
-        Args:
-            request: The outgoing request.
-
-        Returns:
-            The new person, or Okta's refusal.
-        """
-        if request.headers.get("authorization") != "Bearer signup-token":
-            return httpx.Response(401, json={"errorCode": "E0000011"})
-        if self.refusal is not None:
-            return self.refusal
-        person = json.loads(request.content)
-        for existingPerson in self.people:
-            if existingPerson["profile"]["login"] == person["profile"]["login"]:
-                return refuseValue("login: An object with this field already exists in the current organization")
-        self.people.append(person)
-        return httpx.Response(200, json={"id": f"new{len(self.people)}", "status": "ACTIVE"})
-
     def answerTokenRequest(self, oktaLogin: OktaLogin, request: httpx.Request) -> httpx.Response:
         """Check a code exchange as strictly as Okta does.
 
         Args:
-            oktaLogin: Either login, because both share the application.
+            oktaLogin: Any login, because all share the application.
             request: The outgoing request.
 
         Returns:
@@ -241,12 +179,15 @@ class FakeOkta:
         credentials = base64.b64encode(f"{oktaLogin.clientId}:{oktaLogin.clientSecret}".encode()).decode()
         if request.headers.get("authorization") != f"Basic {credentials}":
             return httpx.Response(401, json={"error": "invalid_client"})
-        # Both logins share this address, so the code tells which login it belongs to.
-        login = self.pendingCodes.pop(form.get("code", ""), None)
+        # All logins share this address, so the code tells which login it belongs to.
+        grantType = form["grant_type"]
+        codeField = {"authorization_code": "code", "interaction_code": "interaction_code"}[grantType]
+        login = self.pendingCodes.pop(form.get(codeField, ""), None)
         digest = hashlib.sha256(form.get("code_verifier", "").encode()).digest()
         challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
         if (
             login is None
+            or login["grantType"] != grantType
             or login["query"]["code_challenge"] != challenge
             or login["query"]["redirect_uri"] != form.get("redirect_uri")
         ):

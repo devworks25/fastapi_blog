@@ -34,17 +34,13 @@ class Settings(BaseSettings):
     redis_port: int = 6379
     redis_password: SecretStr = SecretStr("")
 
-    # One Okta application and one authorization server serve both logins.
+    # One Okta application and one authorization server serve all logins.
     okta_issuer: str = ""
     okta_audience: str = "api://blog"
     okta_client_id: str = ""
     okta_client_secret: SecretStr = SecretStr("")
     okta_admin_group: str = Field(default="blog-admins", min_length=1)
-
-    # Only for the sign-up. Its own Okta application may add people to the user group.
-    okta_signup_client_id: str = ""
-    okta_signup_private_key: SecretStr = SecretStr("")
-    okta_user_group_id: str = ""
+    okta_agent_group: str = Field(default="blog-agents", min_length=1)
 
     chat_enabled: bool = False
 

@@ -1,4 +1,4 @@
-"""The complete sign-in flows for both logins, without any pages."""
+"""The complete sign-in flows for all logins, without any pages."""
 
 import time
 from dataclasses import replace
@@ -9,7 +9,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.okta_logins import loadAdminLogin, loadUserLogin
+from app.auth.okta_logins import loadAdminLogin, loadAgentLogin, loadUserLogin
 from app.auth.sign_in import SignInService
 from app.core.security import verifyAccessToken
 from app.exceptions import ServiceUnavailableError
@@ -22,7 +22,7 @@ async def signIn(client: AsyncClient, okta: FakeOkta, area: str, **idChanges: ob
     Args:
         client: The test client.
         okta: The fake Okta.
-        area: "user" or "admin".
+        area: "user", "agent" or "admin".
         **idChanges: ID token claims to replace.
 
     Returns:
@@ -57,6 +57,15 @@ async def testAdminLoginReturnsAdminToken(client: AsyncClient, okta: FakeOkta) -
     assert (await client.get("/api/v1/me", headers=headers)).status_code == 401
 
 
+async def testAgentLoginReturnsAgentToken(client: AsyncClient, okta: FakeOkta) -> None:
+    """The returned token opens the user endpoints, but no admin endpoint."""
+    result = (await signIn(client, okta, "agent")).json()
+    assert result["role"] == "agent"
+    headers = {"Authorization": f"Bearer {result['access_token']}"}
+    assert (await client.get("/api/v1/me", headers=headers)).json()["role"] == "agent"
+    assert (await client.get("/api/v1/admin/me", headers=headers)).status_code == 401
+
+
 async def testSignInLeavesNoCookie(client: AsyncClient, okta: FakeOkta) -> None:
     """Cookies never give access. The one for the sign-in is protected and then removed."""
     cookie = (await client.get("/auth/user/login")).headers["set-cookie"]
@@ -69,8 +78,9 @@ async def testSignInLeavesNoCookie(client: AsyncClient, okta: FakeOkta) -> None:
 async def testLoginsAskOktaForDifferentAccess(client: AsyncClient) -> None:
     """Only the admin login asks for the admin scope and a fresh sign-in."""
     userCase = (loadUserLogin(), "openid profile email", None)
+    agentCase = (loadAgentLogin(), "openid profile email blog.agent", None)
     adminCase = (loadAdminLogin(), "openid profile email blog.admin", ["login"])
-    for oktaLogin, scopes, prompt in (userCase, adminCase):
+    for oktaLogin, scopes, prompt in (userCase, agentCase, adminCase):
         address = (await client.get(f"/auth/{oktaLogin.role.value}/login")).headers["location"]
         query = parse_qs(urlsplit(address).query)
         assert address.startswith(f"{oktaLogin.issuer}/v1/authorize?")
@@ -81,9 +91,10 @@ async def testLoginsAskOktaForDifferentAccess(client: AsyncClient) -> None:
         assert query.get("prompt") == prompt
 
 
-async def testAdminLoginRequiresGroup(client: AsyncClient, okta: FakeOkta) -> None:
-    """Someone outside the admin group gets 403 and no token."""
-    response = await signIn(client, okta, "admin", accessGroups=["Everyone"])
+@pytest.mark.parametrize("area", ["admin", "agent"])
+async def testLoginRequiresGroup(client: AsyncClient, okta: FakeOkta, area: str) -> None:
+    """Someone outside the required group gets 403 and no token."""
+    response = await signIn(client, okta, area, accessGroups=["Everyone"])
     assert response.status_code == 403
     assert "access_token" not in response.json()
 

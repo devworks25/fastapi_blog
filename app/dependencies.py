@@ -6,9 +6,8 @@ from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.okta_logins import OktaLogin, loadAdminLogin, loadUserLogin
+from app.auth.okta_logins import OktaLogin, loadAdminLogin, loadAgentLogin, loadUserLogin
 from app.auth.sign_in import SignInService
-from app.auth.sign_up import SignUpService
 from app.config import getSettings
 from app.core.security import INVALID_TOKEN_MESSAGE, verifyAccessToken
 from app.database import getDatabaseSession
@@ -42,8 +41,8 @@ async def findCaller(
         The caller's account.
 
     Raises:
-        NotAuthenticatedError: If the token is missing, invalid or from the other login.
-        NotAllowedError: If the admin group is missing.
+        NotAuthenticatedError: If the token is missing, invalid or from another login.
+        NotAllowedError: If the required group is missing.
         ServiceUnavailableError: If this login isn't configured or Okta is unreachable.
     """
     if authorization is None:
@@ -56,20 +55,24 @@ async def requireUser(
     database: DatabaseSession,
     authorization: HTTPAuthorizationCredentials | None = Depends(userTokenHeader),
 ) -> Account:
-    """Allow only blog users.
+    """Allow blog users, and agents, who may do the same as blog users.
 
     Args:
         database: The database session.
         authorization: The Authorization header.
 
     Returns:
-        The blog user's account.
+        The account of the blog user or agent.
 
     Raises:
-        NotAuthenticatedError: If there is no valid blog user token.
-        ServiceUnavailableError: If the user login isn't configured or Okta is unreachable.
+        NotAuthenticatedError: If there is no valid token of a blog user or agent.
+        NotAllowedError: If an agent's token lacks the agent group.
+        ServiceUnavailableError: If the login isn't configured or Okta is unreachable.
     """
-    return await findCaller(database, loadUserLogin(), authorization)
+    try:
+        return await findCaller(database, loadUserLogin(), authorization)
+    except NotAuthenticatedError:
+        return await findCaller(database, loadAgentLogin(), authorization)
 
 
 async def requireAdmin(
@@ -97,7 +100,7 @@ async def requireAccount(
     database: DatabaseSession,
     authorization: HTTPAuthorizationCredentials | None = Depends(userTokenHeader),
 ) -> Account:
-    """Allow everyone who is signed in, with either login.
+    """Allow everyone who is signed in, with any login.
 
     Args:
         database: The database session.
@@ -108,11 +111,11 @@ async def requireAccount(
 
     Raises:
         NotAuthenticatedError: If there is no valid token.
-        NotAllowedError: If an administrator's token lacks the admin group.
+        NotAllowedError: If a token of an administrator or agent lacks the group.
         ServiceUnavailableError: If the login isn't configured or Okta is unreachable.
     """
     try:
-        return await findCaller(database, loadUserLogin(), authorization)
+        return await requireUser(database, authorization)
     except NotAuthenticatedError:
         return await findCaller(database, loadAdminLogin(), authorization)
 
@@ -150,15 +153,6 @@ def getImageService() -> ImageService:
     return ImageService(getSettings().media_root)
 
 
-def getSignUpService() -> SignUpService:
-    """Create the service for the sign-up of new blog users.
-
-    Returns:
-        The sign-up service.
-    """
-    return SignUpService()
-
-
 def getUserSignInService(database: DatabaseSession) -> SignInService:
     """Create the service for the blog user sign-in.
 
@@ -169,6 +163,18 @@ def getUserSignInService(database: DatabaseSession) -> SignInService:
         The sign-in service with the blog user login.
     """
     return SignInService(loadUserLogin(), database)
+
+
+def getAgentSignInService(database: DatabaseSession) -> SignInService:
+    """Create the service for the agent sign-in.
+
+    Args:
+        database: The database session.
+
+    Returns:
+        The sign-in service with the agent login.
+    """
+    return SignInService(loadAgentLogin(), database)
 
 
 def getAdminSignInService(database: DatabaseSession) -> SignInService:

@@ -40,8 +40,21 @@ def openHttpClient() -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=10, follow_redirects=False)
 
 
+def hashCodeVerifier(codeVerifier: str) -> str:
+    """Hash a code verifier, because Okta gets only the hash at first and the verifier later.
+
+    Args:
+        codeVerifier: Proves that we started the sign-in (PKCE).
+
+    Returns:
+        The hash in the format that Okta expects, called code challenge.
+    """
+    verifierHash = hashlib.sha256(codeVerifier.encode()).digest()
+    return base64.urlsafe_b64encode(verifierHash).decode().rstrip("=")
+
+
 class OktaClient:
-    """Makes the calls to Okta for one of the two logins."""
+    """Makes the calls to Okta for one of the logins."""
 
     def __init__(self, oktaLogin: OktaLogin) -> None:
         """Remember which login the calls are for.
@@ -84,9 +97,6 @@ class OktaClient:
         Returns:
             The address to send the browser to.
         """
-        # Okta gets only a hash of the code verifier now, and the verifier itself later.
-        verifierHash = hashlib.sha256(codeVerifier.encode()).digest()
-        codeChallenge = base64.urlsafe_b64encode(verifierHash).decode().rstrip("=")
         parameters = {
             "client_id": self.oktaLogin.clientId,
             "response_type": "code",
@@ -94,19 +104,23 @@ class OktaClient:
             "redirect_uri": self.oktaLogin.callbackUrl,
             "state": state,
             "nonce": nonce,
-            "code_challenge": codeChallenge,
+            "code_challenge": hashCodeVerifier(codeVerifier),
             "code_challenge_method": "S256",
         }
         if self.oktaLogin.requiresFreshSignIn:
             parameters["prompt"] = "login"
         return self.oktaLogin.buildEndpointUrl("authorize") + "?" + urlencode(parameters)
 
-    async def exchangeCodeForTokens(self, code: str, codeVerifier: str) -> OktaTokens:
+    async def exchangeCodeForTokens(
+        self, code: str, codeVerifier: str, isInteractionCode: bool = False
+    ) -> OktaTokens:
         """Trade Okta's one-time code for tokens.
 
         Args:
             code: The code from the callback.
             codeVerifier: The secret created when the sign-in started.
+            isInteractionCode: True when the code comes from Okta's form in the React app, and
+                False when it comes from Okta's own page.
 
         Returns:
             The tokens, which still have to be checked.
@@ -115,9 +129,11 @@ class OktaClient:
             LoginFailedError: If Okta refuses the code.
             ServiceUnavailableError: If Okta can't be reached or answers badly.
         """
+        # Okta has a different name for each kind of code.
+        codeField = "interaction_code" if isInteractionCode else "code"
         formData = {
-            "grant_type": "authorization_code",
-            "code": code,
+            "grant_type": "interaction_code" if isInteractionCode else "authorization_code",
+            codeField: code,
             "redirect_uri": self.oktaLogin.callbackUrl,
             "code_verifier": codeVerifier,
         }

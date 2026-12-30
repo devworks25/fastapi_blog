@@ -69,7 +69,7 @@ class CommentService:
         """Add a comment to a published post.
 
         Args:
-            account: The signed-in person, from either login.
+            account: The signed-in person, from any login.
             slug: The post's web address part.
             commentInput: The comment text.
 

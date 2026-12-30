@@ -73,6 +73,24 @@ def testExistingPostsSurvive(newDatabase: None) -> None:
     assert (rows[0]["author"], rows[0]["image"]) == ("Asha", "pic.png")
 
 
+def testAgentAccountsCanBeRemovedAgain(newDatabase: None) -> None:
+    """Going back to two roles deletes only the accounts of agents."""
+    command.upgrade(buildAlembicConfig(), "head")
+    with openEngine().begin() as connection:
+        for role in ("user", "admin", "agent"):
+            connection.execute(
+                text(
+                    "INSERT INTO accounts (issuer, okta_user_id, role, email, display_name) "
+                    "VALUES ('okta', '1', :role, 'a@example.com', 'Asha')"
+                ),
+                {"role": role},
+            )
+    command.downgrade(buildAlembicConfig(), "0002")
+    with openEngine().connect() as connection:
+        roles = connection.execute(text("SELECT role FROM accounts ORDER BY id")).scalars().all()
+    assert roles == ["user", "admin"]
+
+
 def testModelsMatchMigrations(newDatabase: None) -> None:
     """A new database built by the migrations has exactly the tables the models describe."""
     command.upgrade(buildAlembicConfig(), "head")

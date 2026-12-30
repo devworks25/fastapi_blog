@@ -62,13 +62,6 @@ class InvalidInputError(AppException):
     errorCode = "INVALID_INPUT"
 
 
-class TooManyRequestsError(AppException):
-    """The caller has to wait before trying again."""
-
-    statusCode = 429
-    errorCode = "TOO_MANY_REQUESTS"
-
-
 class ServiceUnavailableError(AppException):
     """A service that the blog depends on is missing, unreachable or not configured."""
 

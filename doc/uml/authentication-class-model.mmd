@@ -5,29 +5,8 @@ classDiagram
         +requireUser() Account
         +requireAdmin() Account
         +getUserSignInService() SignInService
+        +getAgentSignInService() SignInService
         +getAdminSignInService() SignInService
-        +getSignUpService() SignUpService
-    }
-    class SignUpService {
-        +OktaUserCreator oktaUserCreator
-        +signUp(signUpInput, networkAddress) SignUpResponse
-        +countSignUp(counterName, highestCount) None
-    }
-    class OktaUserCreator {
-        +str clientId
-        +str privateKey
-        +str userGroupId
-        +canCreatePeople() bool
-        +createPerson(newPerson) None
-        +fetchAccessToken(httpClient) str
-        +createKeyProof(tokenUrl) str
-    }
-    class NewPerson {
-        <<dataclass>>
-        +str firstName
-        +str lastName
-        +str email
-        +str password
     }
     class SignInService {
         +OktaLogin oktaLogin
@@ -59,6 +38,7 @@ classDiagram
         +bool requiresFreshSignIn
         +canCheckTokens() bool
         +canStartSignIn() bool
+        +listRoleScopes() set
         +buildEndpointUrl(endpointName) str
     }
     class SigningKeyCache {
@@ -93,9 +73,6 @@ classDiagram
     }
     dependencies ..> security : checks with
     dependencies ..> SignInService : creates
-    dependencies ..> SignUpService : creates
-    SignUpService ..> OktaUserCreator : calls
-    SignUpService ..> NewPerson : fills in
     SignInService ..> security : checks with
     SignInService ..> OktaClient : calls
     SignInService ..> LoginAttempt : saves and takes

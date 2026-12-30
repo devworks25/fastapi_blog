@@ -1,4 +1,4 @@
-"""The steps of an Okta sign-in, used by both logins."""
+"""The steps of an Okta sign-in, used by all logins."""
 
 import json
 import logging
@@ -7,13 +7,14 @@ import time
 from dataclasses import dataclass
 
 import redis
-from fastapi import Request, status
+from fastapi import Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.okta_client import (
     OktaClient,
     OktaTokens,
+    hashCodeVerifier,
 )
 from app.auth.okta_logins import OktaLogin
 from app.config import getSettings
@@ -24,7 +25,7 @@ from app.exceptions import (
     NotAuthenticatedError,
     ServiceUnavailableError,
 )
-from app.schemas.account import SignInResponse
+from app.schemas.account import SignInResponse, SignUpFormResponse
 from app.services.account_service import AccountService
 
 logger = logging.getLogger(__name__)
@@ -62,7 +63,7 @@ def createLoginAttempt() -> LoginAttempt:
 
 
 class SignInService:
-    """Runs the sign-in of one of the two logins, from the first redirect to the finished token."""
+    """Runs the sign-in of one of the logins, from the first redirect to the finished token."""
 
     def __init__(self, oktaLogin: OktaLogin, session: AsyncSession) -> None:
         """Create what a sign-in needs.
@@ -84,16 +85,62 @@ class SignInService:
         Raises:
             ServiceUnavailableError: If this login isn't configured or Redis is unreachable.
         """
-        if not self.oktaLogin.canStartSignIn():
-            raise ServiceUnavailableError(f"The {self.oktaLogin.role.value} login isn't configured yet.")
-
-        loginAttempt = createLoginAttempt()
-        await self.saveLoginAttempt(loginAttempt)
-
+        loginAttempt = await self.startLoginAttempt()
         signInUrl = self.oktaClient.buildSignInUrl(
             loginAttempt.state, loginAttempt.nonce, loginAttempt.codeVerifier
         )
         response = RedirectResponse(signInUrl, status.HTTP_303_SEE_OTHER)
+        self.setLoginCookie(response, loginAttempt)
+        return response
+
+    async def startSignUpForm(self) -> JSONResponse:
+        """Remember a new sign-in and describe it for Okta's form in the React app.
+
+        The form sends the person's details to Okta directly. It then opens the callback with an
+        interaction code, which only this browser and this backend can turn into tokens.
+
+        Returns:
+            The values for the form.
+
+        Raises:
+            ServiceUnavailableError: If this login isn't configured or Redis is unreachable.
+        """
+        loginAttempt = await self.startLoginAttempt()
+        signUpForm = SignUpFormResponse(
+            issuer=self.oktaLogin.issuer,
+            client_id=self.oktaLogin.clientId,
+            redirect_uri=self.oktaLogin.callbackUrl,
+            scopes=self.oktaLogin.scopes.split(),
+            state=loginAttempt.state,
+            nonce=loginAttempt.nonce,
+            code_challenge=hashCodeVerifier(loginAttempt.codeVerifier),
+        )
+        response = JSONResponse(signUpForm.model_dump())
+        self.setLoginCookie(response, loginAttempt)
+        return response
+
+    async def startLoginAttempt(self) -> LoginAttempt:
+        """Create a sign-in and remember it.
+
+        Returns:
+            The new sign-in.
+
+        Raises:
+            ServiceUnavailableError: If this login isn't configured or Redis is unreachable.
+        """
+        if not self.oktaLogin.canStartSignIn():
+            raise ServiceUnavailableError(f"The {self.oktaLogin.role.value} login isn't configured yet.")
+        loginAttempt = createLoginAttempt()
+        await self.saveLoginAttempt(loginAttempt)
+        return loginAttempt
+
+    def setLoginCookie(self, response: Response, loginAttempt: LoginAttempt) -> None:
+        """Tie a started sign-in to this browser.
+
+        Args:
+            response: The answer that carries the cookie.
+            loginAttempt: The started sign-in.
+        """
         # The cookie ties this sign-in to this browser. It never gives access to anything.
         response.set_cookie(
             key=self.buildCookieName(),
@@ -104,9 +151,10 @@ class SignInService:
             secure=getSettings().usesHttps(),
             samesite="lax",
         )
-        return response
 
-    async def finishSignIn(self, request: Request, code: str, state: str, oktaError: str) -> JSONResponse:
+    async def finishSignIn(
+        self, request: Request, code: str, state: str, oktaError: str, interactionCode: str = ""
+    ) -> JSONResponse:
         """Check Okta's answer and return an access token for this login.
 
         Args:
@@ -114,6 +162,7 @@ class SignInService:
             code: Okta's one-time code.
             state: The state value that Okta sent back.
             oktaError: Okta's error code. Empty when the sign-in worked.
+            interactionCode: The one-time code of Okta's form in the React app, instead of code.
 
         Returns:
             The access token and who it belongs to.
@@ -133,12 +182,14 @@ class SignInService:
             raise LoginFailedError(START_AGAIN_MESSAGE)
 
         # Step 2: Okta must have accepted the person.
-        if oktaError != "" or code == "":
+        if oktaError != "" or (code == "" and interactionCode == ""):
             logger.warning("Okta refused a %s sign-in: %r", self.oktaLogin.role.value, oktaError[:80])
             raise LoginFailedError(REFUSED_MESSAGE)
 
         # Step 3: get the tokens and check them.
-        oktaTokens = await self.oktaClient.exchangeCodeForTokens(code, loginAttempt.codeVerifier)
+        oktaTokens = await self.oktaClient.exchangeCodeForTokens(
+            code or interactionCode, loginAttempt.codeVerifier, isInteractionCode=code == ""
+        )
         verifiedPerson = await self.checkTokens(oktaTokens, loginAttempt.nonce)
 
         # Step 4: save the account.

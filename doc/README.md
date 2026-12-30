@@ -8,7 +8,7 @@ npx -p @mermaid-js/mermaid-cli mmdc -c doc/mermaid-config.json -b white -i doc/u
 
 ## Architecture
 
-Blog users and administrators share one application and one database, and are managed in one Okta account. Both logins use the same Okta application and authorization server. Each has its own sign-in address and token checks. Only administrators get the scope `blog.admin`, which separates the two kinds of token.
+Blog users and administrators share one application and one database, and are managed in one Okta account. All logins use the same Okta application and authorization server. Each has its own sign-in address and token checks. Only administrators get the scope `blog.admin` and only agents the scope `blog.agent`, which separate the kinds of token. Agents sign in like blog users, at their own address, and so far have the same access.
 
 ![System architecture](architecture/system-architecture.svg)
 
@@ -42,7 +42,7 @@ Each endpoint calls one service. A service holds the rules and uses repositories
 
 ### Blog user sign-up
 
-A form in the React app sends the values to the API, which creates the person in Okta. The password only passes through. The blog never stores or logs it.
+New people fill in Okta's form inside the React app and come back signed in. Their details go from the browser to Okta directly, so the blog never sees the password. The interaction code at the end is worthless without the code verifier and the client secret, which stay in the backend.
 
 ![User sign-up sequence](uml/user-signup-sequence.svg)
 

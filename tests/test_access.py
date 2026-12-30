@@ -1,13 +1,14 @@
-"""Who may call what. These tests protect the separation of the two logins."""
+"""Who may call what. These tests protect the separation of the logins."""
 
 import re
 import time
+from collections.abc import Awaitable, Callable
 
 import jwt
 import pytest
 from httpx import AsyncClient
 
-from app.auth.okta_logins import loadAdminLogin, loadUserLogin
+from app.auth.okta_logins import loadAdminLogin, loadAgentLogin, loadUserLogin
 from app.main import app
 from tests.fake_okta import FakeOkta
 
@@ -65,6 +66,52 @@ async def testAdminApiRequiresGroup(client: AsyncClient, okta: FakeOkta, method:
 async def testUserApiRejectsAdminToken(client: AsyncClient, adminHeaders: dict[str, str]) -> None:
     """The separation also holds in the other direction."""
     assert (await client.get("/api/v1/me", headers=adminHeaders)).status_code == 401
+
+
+@pytest.mark.parametrize(("method", "path"), ADMIN_OPERATIONS)
+async def testAdminApiRejectsAgentToken(
+    client: AsyncClient, agentHeaders: dict[str, str], method: str, path: str
+) -> None:
+    """An agent may not do anything that only administrators may do."""
+    assert (await client.request(method, path, headers=agentHeaders)).status_code == 401
+
+
+async def testAgentHasTheAccessOfUsers(client: AsyncClient, agentHeaders: dict[str, str]) -> None:
+    """An agent uses the user endpoints with an account of the role agent."""
+    assert (await client.get("/api/v1/me", headers=agentHeaders)).json()["role"] == "agent"
+    assert (await client.get("/api/v1/me/posts", headers=agentHeaders)).status_code == 200
+
+
+async def testAgentPostsAndCommentsNeedApproval(
+    client: AsyncClient, agentHeaders: dict[str, str], createPost: Callable[..., Awaitable[dict]]
+) -> None:
+    """What an agent writes waits for an administrator, like the texts of every user."""
+    post = {"title": "By an agent", "content": "Hello"}
+    response = await client.post("/api/v1/me/posts", json=post, headers=agentHeaders)
+    assert response.json()["status"] == "draft"
+    address = f"/api/v1/posts/{(await createPost())['slug']}/comments"
+    response = await client.post(address, json={"body": "Hello"}, headers=agentHeaders)
+    assert response.status_code == 201
+    assert (await client.get(address)).json() == []
+
+
+@pytest.mark.parametrize(
+    ("changes", "statusCode"),
+    [
+        ({"groups": ["Everyone"]}, 403),
+        ({"groups": None}, 403),
+        ({"groups": ["blog-admins"]}, 403),
+        ({"scp": ["blog.agent", "blog.admin"]}, 401),
+        ({"scp": "blog.agent"}, 401),
+    ],
+)
+async def testAgentNeedsScopeAndGroup(
+    client: AsyncClient, okta: FakeOkta, changes: dict, statusCode: int
+) -> None:
+    """The agent scope without the agent group isn't enough, and nobody can have two roles at once."""
+    token = okta.createAccessToken(loadAgentLogin(), **changes)
+    response = await client.get("/api/v1/me", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == statusCode
 
 
 async def testAdminNeedsTheAdminLogin(client: AsyncClient, okta: FakeOkta) -> None:

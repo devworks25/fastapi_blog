@@ -8,7 +8,7 @@ erDiagram
         integer id PK
         varchar issuer UK "unique with role and okta_user_id"
         varchar okta_user_id UK "unique with role and issuer"
-        varchar role "user or admin"
+        varchar role "user, agent or admin"
         varchar email
         varchar display_name
         timestamptz created_at

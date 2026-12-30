@@ -4,25 +4,28 @@ This guide starts with no Okta account and ends with a working blog user sign-in
 
 ## One account, one application
 
-You need **one Okta account**, and in it **one application** and **one authorization server**. Blog users and administrators share them, and you manage everyone in the same Admin Console.
+You need **one Okta account**, and in it **one application** and **one authorization server**. Blog users, agents and administrators share them, and you manage everyone in the same Admin Console.
 
 | In Okta | Value |
 |---|---|
-| Application | `FastAPI Blog` |
+| Application | `GEN AI Blog` |
 | Authorization server | `Blog` |
 | Audience | `api://blog` |
 | Group for administrators | `blog-admins` |
+| Group for blog users | `blog-users` |
 | Scope for administrators | `blog.admin` |
 
-The blog still has two sign-in addresses:
+The blog has two main sign-in addresses. Agents have a third one, see [step 15](#step-15-add-agents):
 
 | | Blog users | Administrators |
 |---|---|---|
 | Sign-in address | `http://localhost:8000/auth/user/login` | `http://localhost:8000/auth/admin/login` |
 | Callback address | `http://localhost:8000/auth/user/callback` | `http://localhost:8000/auth/admin/callback` |
-| Who may sign in | Everyone | Members of `blog-admins` |
+| Who may sign in | Members of `blog-users`. New people can sign up. | Members of `blog-admins` |
 
 A scope is a permission that is written into a token. Only the administrator sign-in asks for `blog.admin`, and Okta only gives it to members of `blog-admins`. The blog checks both the scope and the group, so a blog user's token never works for an administrator endpoint.
+
+The callback addresses start with `BASE_URL` from `.env`. With the React app on your own computer, that is `http://localhost:5173`, so use that address instead of `http://localhost:8000` wherever this guide shows a callback.
 
 Before you start, open http://localhost:8000/health. It should say `healthy`. If it doesn't, follow [section 1 of the setup guide](setup-guide.md#1-start-the-blog) first.
 
@@ -42,14 +45,16 @@ The free plan allows 10 active users. Okta switches the organization off if nobo
 
 **Check:** the left menu shows **Directory**, **Applications and Resources** and **Security**.
 
-## Step 2: Create the administrator group
+## Step 2: Create the two groups
 
 1. Go to **Directory > Groups** and click **Add group**.
 2. Enter the name `blog-admins`, exactly like this and in lowercase. Click **Save**.
 3. Open the new group and click **Assign people**.
 4. Click the assign button next to your own name, then **Done**.
 
-**Check:** the group's page lists you as a member.
+Then add a second group with the name `blog-users`. It stays empty for now.
+
+**Check:** the page of `blog-admins` lists you as a member.
 
 ## Step 3: Create a test user
 
@@ -61,7 +66,7 @@ This person is a normal blog user. You need them to prove that a normal user can
 4. Select **I will set password** and enter a password. Clear **User must change password on first login**.
 5. Click **Save**.
 
-Don't add this person to `blog-admins`.
+Open the group `blog-users` and assign this person. Don't add them to `blog-admins`.
 
 **Check:** the person appears under **Directory > People** as active.
 
@@ -74,11 +79,11 @@ Don't add this person to `blog-admins`.
 
    | Field | Value |
    |---|---|
-   | App integration name | `FastAPI Blog` |
+   | App integration name | `GEN AI Blog` |
    | Grant type | **Authorization Code** only |
    | Sign-in redirect URIs | Add both: `http://localhost:8000/auth/user/callback` and `http://localhost:8000/auth/admin/callback` |
    | Sign-out redirect URIs | Remove any value. The blog doesn't use it. |
-   | Assignments | The option for everyone in your organization |
+   | Assignments | **Limit access to selected groups**, then `blog-users` and `blog-admins` |
 
 5. Click **Save**.
 6. On the **General** tab, find **Client Credentials** and click **Edit**.
@@ -131,14 +136,14 @@ The rules decide who gets which scope. Without them, Okta refuses every sign-in.
 
 1. On the server **Blog**, go to **Access Policies** and click **Add Policy**.
 2. Enter the name `Blog sign-in` and any description.
-3. Choose **The following clients** and select **FastAPI Blog**. Click **Create Policy**.
+3. Choose **The following clients** and select **GEN AI Blog**. Click **Create Policy**.
 4. Click **Add Rule**, fill in the first rule, and click **Create Rule**. Then do the same for the second one:
 
    | Field | First rule | Second rule |
    |---|---|---|
    | Rule name | `Administrators` | `Blog users` |
    | Grant type | **Authorization Code** | **Authorization Code** |
-   | User is | **Assigned the app and a member of one of the following**, then the group `blog-admins` | **Any user assigned the app** |
+   | User is | **Assigned the app and a member of one of the following**, then `blog-admins` | **Assigned the app and a member of one of the following**, then `blog-users` and `blog-admins` |
    | Scopes requested | **The following scopes**: `openid`, `profile`, `email`, `blog.admin` | **The following scopes**: `openid`, `profile`, `email` |
    | Access token lifetime | 1 hour | 1 hour |
 
@@ -151,7 +156,7 @@ Someone you remove from the group keeps access until their token expires, so kee
 ### Look at a token before you continue
 
 1. On the same server, open the **Token Preview** tab.
-2. Choose the client **FastAPI Blog**, the grant type **Authorization Code**, your own user, and the scopes `openid`, `profile`, `email` and `blog.admin`.
+2. Choose the client **GEN AI Blog**, the grant type **Authorization Code**, your own user, and the scopes `openid`, `profile`, `email` and `blog.admin`.
 3. Create the preview and look at the access token.
 
 **Check:** the preview contains `"groups": ["blog-admins"]` and `"aud": "api://blog"`, and `scp` contains `blog.admin`. Then choose the test user instead of yourself. Okta must refuse the preview, because the test user isn't an administrator.
@@ -171,7 +176,7 @@ OKTA_ADMIN_GROUP=blog-admins
 | Value | Where to find it |
 |---|---|
 | `OKTA_ISSUER` | **Security > API > Blog > Settings**, field **Issuer** |
-| `OKTA_CLIENT_ID`, `OKTA_CLIENT_SECRET` | Application **FastAPI Blog**, tab **General** |
+| `OKTA_CLIENT_ID`, `OKTA_CLIENT_SECRET` | Application **GEN AI Blog**, tab **General** |
 
 An issuer looks like `https://your-org.okta.com/oauth2/aus1a2b3c4d5e6f7g8h9`. Copy it with the `/oauth2/...` part. The address without that part belongs to a different Okta server, and its tokens don't work here.
 
@@ -272,65 +277,61 @@ A token works for one hour. After that you get 401. Sign in again to get a new o
 
 ## Step 14: Let new users sign up
 
-You need this step only when your frontend has a sign-up form. The form sends the values to the blog, and the blog creates the person in Okta. For that, the blog gets a second, small application. It may only add people to one group, so its key can't be used to create an administrator.
+New people create their account in Okta's form, either on Okta's own page or inside the React app's **Sign up** page. The blog never sees their password and needs no key that can create people.
 
-The blog's sign-in application stays as it is.
+### Allow the sign-up
 
-### The group for blog users
+1. Go to **Security > User Profile Policies** and create a policy with the name `Blog users`.
+2. Open its **Enrollment** tab and edit **Profile Enrollment**. Set **Self-service registration** to **Allowed**.
+3. Under **Add the user to group**, choose `blog-users`. Never choose `blog-admins` here.
+4. Keep **Email verification** on, so that people prove that the address is theirs. Click **Save**.
+5. Open the **Apps** tab and add **GEN AI Blog**. Okta then shows the **Sign up** link at both logins, but a new person is only in `blog-users` and gets no access as an administrator.
 
-1. Go to **Directory > Groups**. If there is no group for blog users yet, add one with the name `blog-users`.
-2. Open the group. The last part of the address in your browser is its ID, which starts with `00g`. Copy it for later.
-3. In the application **FastAPI Blog**, open the tab **Assignments** and check that this group is assigned. If the second access rule from step 7 names groups, it must include this group.
+### Choose how people sign in
 
-### The application
+New people can only finish the sign-up with a sign-in method that they can set up themselves. Administrators keep two factors.
 
-1. Go to **Applications and Resources > Applications** and click **Create App Integration**.
-2. Choose **API Services**, click **Next**, enter the name `Blog sign-up` and click **Save**.
-3. On the tab **General**, under **Client Credentials**, click **Edit** and choose **Public key / Private key**.
-4. Choose **Save keys in Okta**, click **Add key**, then **Generate new key**.
-5. Under **Private key**, keep the format **JSON** and click **Copy to clipboard**. Okta shows this key only once. Click **Done**, then **Save**.
-6. Under **General Settings**, click **Edit** and clear the checkbox for **Proof of possession** (DPoP). Click **Save**. The blog doesn't support this extra check. Change it only for this application.
-7. On the tab **Okta API Scopes**, grant `okta.users.manage` and nothing else.
+1. Create an app sign-in policy with the name `GEN AI Blog` and assign only this application to it.
+2. Add a first rule for members of `blog-admins` that asks for two factors.
+3. Let the last rule, for everyone else, ask for the password only. Okta uses the first rule that matches, so the rule for administrators must stay on top.
 
-### Its permissions
+### Show the form inside the React app
 
-1. Go to **Security > Administrators > Resources** and click **Create new resource set**. Name it `Blog users`.
-2. Add the resource type **Users** and choose the group `blog-users`. Then add the type **Groups** and choose the same group. Don't select **Constrain to all users** or **Constrain to all groups**. Click **Create**.
-3. On the tab **Roles**, create the role `Blog sign-up` with exactly these permissions:
-   - **Create users**
-   - **Edit users' group membership**
-   - **Manage group membership**
-4. Open the application **Blog sign-up**, go to the tab **Admin Roles** and add an assignment with this role and this resource set. If Okta already gave the application another role, such as Super Administrator, remove that one.
+The React app shows Okta's Sign-In Widget, which needs the **Interaction Code** grant. Skip this part if Okta's own page is enough.
 
-### Make people confirm their email address
+1. Go to **Settings > Account > Embedded widget sign-in support**, click **Edit**, tick **Interaction Code** and save.
+2. Open the application **GEN AI Blog**. On the **General** tab, edit **General Settings**. Under **Grant type > Advanced**, tick **Interaction Code** and keep **Authorization Code**. Save.
+3. Go to **Security > API**, open the server **Blog** and its **Access Policies**. Edit only the rule for blog users and add **Interaction Code** under **Grant type is > Advanced**. The rules for administrators and agents must not have it.
+4. Go to **Security > API > Trusted Origins** and add `http://localhost:5173` with **CORS** only.
+5. The callback of the React app must be in **Sign-in redirect URIs**: `http://localhost:5173/auth/user/callback`.
 
-A person created this way hasn't proved that the email address is theirs. Let Okta ask for that at the first sign-in:
-
-1. Go to **Security > Authenticators > Enrollment** and open the policy that applies to blog users.
-2. Set **Email** to **Required**.
-3. In the application **FastAPI Blog**, check that the sign-in policy asks for two factors.
-
-### Put the values in .env
-
-```bash
-OKTA_SIGNUP_CLIENT_ID=
-OKTA_SIGNUP_PRIVATE_KEY='{"kty":"RSA", ...}'
-OKTA_USER_GROUP_ID=
-```
-
-Paste the whole private key between the single quotes. It may have several lines. Treat it like a password: never put it in a chat, an email or the React app. Then run `docker compose up -d fastapi`.
+**Check:** http://localhost:5173/signup shows the form.
 
 ### Try it
 
-```bash
-curl -i http://localhost:8000/auth/user/signup \
-  -H "Content-Type: application/json" \
-  -d '{"first_name": "Asha", "last_name": "Rao", "email": "PUT-AN-ADDRESS-YOU-CAN-READ", "password": "CHOOSE-ONE", "confirm_password": "CHOOSE-ONE"}'
-```
+1. Open http://localhost:8000/auth/user/login in a private window and choose **Sign up** below the form.
+2. Fill in the form with an address that isn't in your Okta yet, and confirm it with the email from Okta.
 
-**Check:** the answer starts with `HTTP/1.1 201 Created`. The person is in **Directory > People** and in the group `blog-users`, and in no administrator group. Sign in at http://localhost:8000/auth/user/login as this person. Okta must ask for a code from the email address before the blog shows a token. If it doesn't, check the two email settings above.
+**Check:** you return to the blog signed in as a user. In Okta, the person is in `blog-users` and in no administrator group. At http://localhost:8000/auth/admin/login the same person gets an error.
 
 Delete the person in Okta afterwards. The free plan allows only 10 active users, so real visitors need a paid plan.
+
+## Step 15: Add agents
+
+Agents are people who help to run the blog. They have their own login at `/auth/agent/login`. So far they may do the same as every blog user, and administrators still approve what they write.
+
+1. Add a group with the name `blog-agents` and assign it to the application **GEN AI Blog**.
+2. In the application, add the callback `http://localhost:8000/auth/agent/callback` to **Sign-in redirect URIs**.
+3. On the server **Blog**, add the scope `blog.agent` in the same way as `blog.admin` in step 6.
+4. Edit the claim `groups`: change the filter to **Starts with** and `blog-`, so that the token can name both groups. If the claim is limited to certain scopes, it needs `blog.admin` and `blog.agent`.
+5. In **Access Policies**, add a rule with the name `Agents`: grant type **Authorization Code**, members of `blog-agents`, and the scopes `openid`, `profile`, `email` and `blog.agent`. Don't add `blog.agent` to any other rule.
+6. In the app sign-in policy from step 14, add `blog-agents` to the rule that asks for two factors.
+7. If your group has another name, set `OKTA_AGENT_GROUP` in `.env` and run `docker compose up -d fastapi`.
+8. Add people to the group yourself. The sign-up never does that.
+
+**Check:** a member of the group can sign in at http://localhost:8000/auth/agent/login, and a normal blog user gets an error there.
+
+A program, such as an AI agent, can't use a sign-in page. It needs an application of its own.
 
 ## If something goes wrong
 
@@ -342,10 +343,11 @@ Delete the person in Okta afterwards. The free plan allows only 10 active users,
 | "Okta didn't accept the sign-in" | The client secret in `.env` is wrong. Copy the client ID and the secret again. |
 | "The sign-in couldn't be verified" | The issuer and audience must come from the same authorization server. Also check that your computer's clock is right. |
 | "This area is for blog administrators only" | The `groups` claim is missing from the token (step 6), or you aren't in `blog-admins` (step 2). |
+| "This login is for blog agents only" | The `groups` claim doesn't include the agent group, or you aren't in it (step 15). |
 | "This sign-in is no longer valid" | It took longer than 10 minutes, or the page was reloaded. Start again at the login address. |
 | "Okta can't be reached right now" | Check your internet connection and the issuer address in `.env`. |
-| "Sign-up isn't configured yet" | Fill in the three values from step 14 and run `docker compose up -d fastapi`. |
-| "Sign-up is unavailable right now" | Run `docker compose logs fastapi`. 400 or 401 at the address `/oauth2/v1/token` means a wrong client ID or key, a missing scope, or that the DPoP checkbox is still on. 403 at `/api/v1/users` means that the role, the resource set or the group ID is wrong. |
+| Okta's page has no **Sign up** link | The application isn't in the user profile policy, or self-service registration isn't allowed there (step 14). |
+| The React app says "The form can't be shown here right now" | One of the settings for the form inside the React app is missing (step 14). The browser's console shows Okta's reason. |
 | 401 with a new token | The token was copied incompletely or with its quotation marks, or it belongs to the other login. |
 
 ## If you can't add an authorization server
@@ -367,6 +369,5 @@ Use the server named `default`, which already exists.
 - [Set up your org](https://developer.okta.com/docs/guides/set-up-org/main/)
 - [Create OpenID Connect app integrations](https://help.okta.com/en-us/content/topics/apps/apps_app_integration_wizard_oidc.htm)
 - [Create an authorization server](https://developer.okta.com/docs/guides/customize-authz-server/main/)
-- [Create an API Services application](https://developer.okta.com/docs/guides/implement-oauth-for-okta-serviceapp/main/)
-- [Permissions of an administrator role](https://help.okta.com/oie/en-us/content/topics/security/custom-admin-role/about-role-permissions.htm)
+- [Enable a sign-up form](https://developer.okta.com/docs/guides/enable-configure-signupform/main/)
 - [Add a groups claim](https://developer.okta.com/docs/guides/customize-tokens-groups-claim/main/)

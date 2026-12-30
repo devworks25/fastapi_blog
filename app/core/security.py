@@ -8,7 +8,7 @@ from typing import Any
 import jwt
 
 from app.auth.okta_client import OktaClient
-from app.auth.okta_logins import ADMIN_SCOPE, OktaLogin
+from app.auth.okta_logins import ROLE_SCOPES, OktaLogin
 from app.exceptions import (
     NotAllowedError,
     NotAuthenticatedError,
@@ -21,6 +21,10 @@ KEY_LIFETIME_SECONDS = 3600
 KEY_DOWNLOAD_PAUSE_SECONDS = 30
 FRESH_SIGN_IN_SECONDS = 300
 INVALID_TOKEN_MESSAGE = "The access token is missing, expired or not valid here."
+GROUP_MISSING_MESSAGES = {
+    AccountRole.admin: "This area is for blog administrators only.",
+    AccountRole.agent: "This login is for blog agents only.",
+}
 
 
 @dataclass(frozen=True)
@@ -127,7 +131,7 @@ async def decodeToken(
 
 
 async def verifyAccessToken(oktaLogin: OktaLogin, accessToken: str) -> VerifiedPerson:
-    """Check an access token. Administrators must also be in the admin group.
+    """Check an access token. Administrators and agents must also be in their group.
 
     Args:
         oktaLogin: The login that protects the endpoint.
@@ -137,8 +141,8 @@ async def verifyAccessToken(oktaLogin: OktaLogin, accessToken: str) -> VerifiedP
         The person the token belongs to.
 
     Raises:
-        NotAuthenticatedError: If the token is invalid or belongs to the other login.
-        NotAllowedError: If the token is valid but the admin group is missing.
+        NotAuthenticatedError: If the token is invalid or belongs to another login.
+        NotAllowedError: If the token is valid but the required group is missing.
         ServiceUnavailableError: If this login isn't configured or Okta is unreachable.
     """
     requiredClaims = ["exp", "iat", "iss", "aud", "sub", "cid", "uid", "scp"]
@@ -148,17 +152,17 @@ async def verifyAccessToken(oktaLogin: OktaLogin, accessToken: str) -> VerifiedP
     if claims["cid"] != oktaLogin.clientId:
         raise NotAuthenticatedError(INVALID_TOKEN_MESSAGE)
 
-    # "scp" lists the scopes. Only tokens of the administrator login have the admin scope,
-    # so a token never works in the area of the other login.
-    isAdminToken = isinstance(claims["scp"], list) and ADMIN_SCOPE in claims["scp"]
-    isAdminLogin = oktaLogin.role == AccountRole.admin
-    if isAdminToken != isAdminLogin:
+    # "scp" lists the scopes. Only tokens of the administrator login have the admin scope, and
+    # only tokens of the agent login have the agent scope, so a token never works for another login.
+    if not isinstance(claims["scp"], list):
+        raise NotAuthenticatedError(INVALID_TOKEN_MESSAGE)
+    if ROLE_SCOPES.intersection(claims["scp"]) != oktaLogin.listRoleScopes():
         raise NotAuthenticatedError(INVALID_TOKEN_MESSAGE)
 
     if oktaLogin.requiredGroup is not None:
         groups = claims.get("groups")
         if not isinstance(groups, list) or oktaLogin.requiredGroup not in groups:
-            raise NotAllowedError("This area is for blog administrators only.")
+            raise NotAllowedError(GROUP_MISSING_MESSAGES[oktaLogin.role])
 
     return VerifiedPerson(
         role=oktaLogin.role,

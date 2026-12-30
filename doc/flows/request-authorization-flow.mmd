@@ -2,11 +2,15 @@ flowchart TD
     request(["Request to a protected endpoint"]) --> bearer{"Bearer token sent?"}
     bearer -->|"No"| unauthorized["401"]
     bearer -->|"Yes"| area{"Which endpoint?"}
-    area -->|"Blog user"| userCheck{"Signed by Okta for this<br/>API, not expired, without<br/>the blog.admin scope?"}
+    area -->|"Blog user"| userCheck{"Signed by Okta for this<br/>API, not expired, not for<br/>administrators?"}
     area -->|"Admin"| adminCheck{"Signed by Okta for this<br/>API, not expired, with<br/>the blog.admin scope?"}
     userCheck -->|"No"| unauthorized
     adminCheck -->|"No"| unauthorized
-    userCheck -->|"Yes"| allowed(["Allowed"])
+    userCheck -->|"Yes"| agent{"With the blog.agent scope?"}
+    agent -->|"No"| allowed(["Allowed"])
+    agent -->|"Yes"| agentGroup{"In the blog-agents group?"}
+    agentGroup -->|"Yes"| allowed
+    agentGroup -->|"No"| forbidden["403"]
     adminCheck -->|"Yes"| group{"In the blog-admins group?"}
     group -->|"Yes"| allowed
     group -->|"No"| forbidden["403"]
