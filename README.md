@@ -61,6 +61,7 @@ The tests use their own databases and a stand-in for Okta, so they never touch y
 
 ## Documentation
 
+- [Working in this project](skills.md): the short guide for developers and AI assistants
 - [Okta setup](doc/okta-setup.md): from creating an account to the sign-up and all logins working
 - [Setup guide](doc/setup-guide.md): environment variables, upgrades and common problems
 - [Diagrams](doc/README.md): architecture, database, UML models and flows
