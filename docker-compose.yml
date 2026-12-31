@@ -74,8 +74,6 @@ services:
       OKTA_CLIENT_SECRET: ${OKTA_CLIENT_SECRET:-}
       OKTA_ADMIN_GROUP: ${OKTA_ADMIN_GROUP:-blog-admins}
       OKTA_AGENT_GROUP: ${OKTA_AGENT_GROUP:-blog-agents}
-      # The MCP gateway runs in its own container. This name leads to this computer.
-      MCP_GATEWAY_URL: ${MCP_GATEWAY_URL:-http://host.docker.internal:8100/me/mcp}
       CHAT_ENABLED: ${CHAT_ENABLED:-false}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_CHAT_MODEL: ${OPENAI_CHAT_MODEL:-gpt-4o-mini}
@@ -84,8 +82,6 @@ services:
       RAG_COLLECTION: ${RAG_COLLECTION:-faq_documents}
       RAG_MAX_DISTANCE: ${RAG_MAX_DISTANCE:-1.5}
       RAG_DEBUG: "${RAG_DEBUG:-false}"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     depends_on:
       postgres:
         condition: service_healthy

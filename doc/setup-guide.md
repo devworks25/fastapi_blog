@@ -81,10 +81,6 @@ Docker Compose sets these itself. They matter only when you run the app directly
 | `REDIS_URL` | Empty | Complete Redis address, used instead of the separate values |
 | `MEDIA_ROOT` | `media` in the project | Folder for uploaded images |
 
-### Chat agent
-
-`OPENAI_API_KEY`, `OPENAI_CHAT_MODEL` and `MCP_GATEWAY_URL` are explained in [Chat agent](chat-agent.md).
-
 ### Chat assistant
 
 `CHAT_ENABLED`, `BLOG_INSTALL_TARGET`, `OPENAI_API_KEY`, `OPENAI_CHAT_MODEL`, `OPENAI_EMBEDDING_MODEL`, `TAVILY_API_KEY`, `RAG_COLLECTION`, `RAG_MAX_DISTANCE` and `RAG_DEBUG` are explained in [Chat assistant](chat-assistant.md).

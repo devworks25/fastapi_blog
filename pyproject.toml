@@ -15,9 +15,6 @@ dependencies = [
     "pyjwt[crypto]==2.15.1",
     "python-multipart==0.0.37",
     "pillow==13.0.0",
-    # The chat agent: the AI model, and the client for the MCP gateway.
-    "openai==3.77.0",
-    "fastmcp-slim[client]==4.2.12",
 ]
 
 [project.optional-dependencies]
@@ -26,8 +23,6 @@ dev = [
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     "pytest-xdist==3.9.0",
-    # For a small MCP server that stands in for the gateway.
-    "fastmcp-slim[server]==4.2.12",
 ]
 # The optional FAQ assistant, used when CHAT_ENABLED=true.
 chat = [

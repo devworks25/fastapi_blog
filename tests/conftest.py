@@ -16,7 +16,6 @@ TEST_SETTINGS = {
     "OKTA_ADMIN_GROUP": "blog-admins",
     "OKTA_AGENT_GROUP": "blog-agents",
     "CHAT_ENABLED": "false",
-    "OPENAI_API_KEY": "test-key",
 }
 os.environ.update(TEST_SETTINGS)
 

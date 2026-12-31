@@ -49,7 +49,7 @@ The code follows the guide [Production-ready FastAPI project structure](https://
 - **Services hold the rules.** Each one is a class, such as `PostService`, that gets the database session and creates the repositories it needs. It returns the JSON formats from `app/schemas`.
 - **Repositories hold the queries.** `BaseRepository` can find, page, count, create, update and delete the rows of any table. `PostRepository` and the others add the queries of their own table.
 - **FastAPI hands out the services.** An endpoint asks for one with `Depends(getPostService)`, so a test can replace it.
-- **One request, one session.** `DatabaseSessionManager` saves all changes when the request succeeds and undoes all of them after an error. Services and repositories never commit. The two chats are the only exception, because an answer can take long.
+- **One request, one session.** `DatabaseSessionManager` saves all changes when the request succeeds and undoes all of them after an error. Services and repositories never commit. The chat endpoint is the only exception, because an answer can take long.
 - **The code is async.** Functions that wait for the database, Redis or Okta start with `async def` and are called with `await`. Slow work that isn't async, such as resizing pictures, goes through `run_in_threadpool`.
 
 It differs from the guide on purpose in these points:
