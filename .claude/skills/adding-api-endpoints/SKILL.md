@@ -1,6 +1,6 @@
 ---
 name: adding-api-endpoints
-description: Explains step by step how to add or change an endpoint of the blog API in genai_blog, including who may call it and how to test it. Use when a task needs a new or changed route, request format, answer or access rule in the FastAPI backend.
+description: Adds or changes an endpoint of the blog API in genai_blog, from schema and service to access rule and test. Use when the user asks for a new API, route or endpoint, a new field in an API answer, or a change to who may call it.
 ---
 
 # Add an API endpoint

@@ -1,6 +1,6 @@
 ---
 name: updating-blog-assistant
-description: Explains the RAG assistant of genai_blog, which answers questions from the policy documents and published posts. Use when changing what it knows, how it searches or answers, its limits for visitors, or when its answers are wrong or missing.
+description: Changes the RAG assistant of genai_blog, which answers questions from the policy documents and published posts. Use when the user wants to add a policy or PDF, embed other data, change the search, the answers or the visitor limits, or asks why the RAG gives a wrong answer or none.
 ---
 
 # Update the blog's assistant

@@ -1,6 +1,6 @@
 ---
 name: following-backend-rules
-description: Gives the coding rules, folder structure and settings of genai_blog, the blog's FastAPI backend. Use before writing, changing or reviewing any Python code there, and when adding or changing a setting in .env.
+description: Gives the coding rules, folder structure and settings of genai_blog, the blog's FastAPI backend. Use before writing, changing or reviewing Python code there, when asked where something belongs or how to name it, and when adding a setting, port or address to the backend's .env.
 ---
 
 # Backend rules

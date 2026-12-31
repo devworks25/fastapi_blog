@@ -1,6 +1,6 @@
 ---
 name: running-and-testing-backend
-description: Gives the Docker commands to start, restart, check and test genai_blog, the blog's backend, and fixes for common problems. Use when starting the API, running its tests, reading its log, or when it doesn't start or answer.
+description: Starts, checks and tests genai_blog, the blog's FastAPI backend with PostgreSQL and Redis, in Docker. Use when the user asks to run or restart the backend or its containers, run the backend tests or read its log, or when port 8000 or the API doesn't answer.
 ---
 
 # Run and test the backend
@@ -18,7 +18,7 @@ curl http://localhost:8000/health                     # check the database and R
 - Changes in `app/` reload the running API at once. A new package in `pyproject.toml` needs a new build.
 - Back up the database before you upgrade tables that hold posts.
 - The tests use their own databases and a stand-in for Okta, so they never touch real posts or accounts.
-- Run the tests before every commit. They also check function names and docstrings.
+- Run the tests before every commit. They also check function names and docstrings. If one fails, fix the cause and run them again until all pass.
 
 | Problem | Solution |
 |---|---|
