@@ -349,6 +349,18 @@ def testBracketsKeepLinkWhole(monkeypatch: pytest.MonkeyPatch) -> None:
     assert excerpts[0]["text"] == "Text"
 
 
+def testPiecesOfOnePostAreJoined(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The model gets each post once, so it can't list one post as two."""
+    pieces = [
+        Document(page_content=f"{title}\n\n{text}", metadata={"title": title, "slug": title.lower()})
+        for title, text in (("Tea", "Green"), ("Coffee", "Black"), ("Tea", "White"))
+    ]
+    monkeypatch.setattr(chat_service, "findDocuments", lambda query: [])
+    monkeypatch.setattr(chat_service, "findPostExcerpts", lambda query: pieces)
+    excerpts = json.loads(chat_service.searchKnowledge.invoke({"query": "Drinks?"}))
+    assert [excerpt["text"] for excerpt in excerpts] == ["Green\n\n[...]\n\nWhite", "Black"]
+
+
 async def testFileNamesStayInternal(chatClient: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
     """Neither the AI model nor a caller ever gets the name of a document's file."""
     excerpts = chat_service.searchKnowledge.invoke({"query": "Returns?"})
