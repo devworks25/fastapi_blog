@@ -70,11 +70,23 @@ def loadChunks() -> list[Document]:
             documents.extend(loadFile(path))
         except Exception as error:
             raise NoFaqDataError(f"Could not read {path.name}: {error}") from error
-    splitter = RecursiveCharacterTextSplitter(chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP)
-    chunks = splitter.split_documents(documents)
+    chunks = splitDocuments(documents)
     if not chunks:
         raise NoFaqDataError("No readable text found in this collection.")
     return chunks
+
+
+def splitDocuments(documents: list[Document]) -> list[Document]:
+    """Split texts into overlapping pieces.
+
+    Args:
+        documents: The texts.
+
+    Returns:
+        The pieces. Each one keeps the metadata of its text.
+    """
+    splitter = RecursiveCharacterTextSplitter(chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP)
+    return splitter.split_documents(documents)
 
 
 def loadFile(path: Path) -> list[Document]:
@@ -234,6 +246,23 @@ def createChunkId(chunk: Document, position: int) -> str:
     return hashlib.sha256(f"{origin}:{chunk.page_content}".encode()).hexdigest()
 
 
+def openStore(collectionName: str) -> Chroma:
+    """Open one searchable store, or create it empty.
+
+    Args:
+        collectionName: The store's name inside the index folder.
+
+    Returns:
+        The store.
+    """
+    CHROMA_DIR.mkdir(parents=True, exist_ok=True)
+    return Chroma(
+        collection_name=collectionName,
+        persist_directory=str(CHROMA_DIR),
+        embedding_function=OpenAIEmbeddings(model=getSettings().openai_embedding_model),
+    )
+
+
 @lru_cache(maxsize=1)
 def openVectorStore() -> Chroma:
     """Open the index and rebuild it when the documents or settings changed.
@@ -246,18 +275,12 @@ def openVectorStore() -> Chroma:
     Raises:
         NoFaqDataError: If the collection has no readable documents.
     """
-    embeddingModel = getSettings().openai_embedding_model
-    CHROMA_DIR.mkdir(parents=True, exist_ok=True)
-    store = Chroma(
-        collection_name=COLLECTION_NAME,
-        persist_directory=str(CHROMA_DIR),
-        embedding_function=OpenAIEmbeddings(model=embeddingModel),
-    )
+    store = openStore(COLLECTION_NAME)
     # The manifest is a small file that says what the index was built from.
     newManifest = {
         "provider": "Chroma",
         "corpus": createFingerprint(),
-        "embedding_model": embeddingModel,
+        "embedding_model": getSettings().openai_embedding_model,
         "chunk_size": CHUNK_SIZE,
         "chunk_overlap": CHUNK_OVERLAP,
     }
@@ -291,12 +314,25 @@ def findDocuments(query: str) -> list[Document]:
     Raises:
         NoFaqDataError: If the collection has no readable documents.
     """
+    return searchStore(openVectorStore(), query)
+
+
+def searchStore(store: Chroma, query: str) -> list[Document]:
+    """Find the pieces in a store closest to a question.
+
+    Args:
+        store: The searchable store.
+        query: The question.
+
+    Returns:
+        Up to four pieces within the allowed distance.
+    """
     documents = []
     # Chroma's default metric is squared L2 distance. Smaller is closer.
-    for document, distance in openVectorStore().similarity_search_with_score(query, k=4):
+    for document, distance in store.similarity_search_with_score(query, k=4):
         isAccepted = distance <= MAX_DISTANCE
         if isDebugging:
-            source = Path(document.metadata.get("source", "unknown")).name
+            source = document.metadata.get("title") or Path(document.metadata["source"]).name
             logger.info(
                 "source=%r chunk=%s distance=%.4f accepted=%s", source, document.id, distance, isAccepted
             )

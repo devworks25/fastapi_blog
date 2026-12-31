@@ -12,11 +12,13 @@ class ChatRequest(BaseModel):
     session_id: str | None = Field(default=None, pattern=SESSION_PATTERN)
 
 
-class FaqSource(BaseModel):
-    """A document that matched the question."""
+class ChatSource(BaseModel):
+    """A document or a published post that matched the question."""
 
-    filename: str
+    filename: str | None = Field(default=None, description="The document. Empty for a post.")
     page: int | None = None
+    title: str | None = Field(default=None, description="The post's title. Empty for a document.")
+    url: str | None = Field(default=None, description="The post's address on the website.")
 
 
 class ChatResponse(BaseModel):
@@ -25,7 +27,7 @@ class ChatResponse(BaseModel):
     session_id: str
     question: str
     answer: str
-    sources: list[FaqSource] = Field(description="FAQ documents found for this turn")
+    sources: list[ChatSource] = Field(description="Documents and posts found for this turn")
 
 
 class ChatEnd(BaseModel):

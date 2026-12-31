@@ -26,6 +26,8 @@ class Settings(BaseSettings):
 
     blog_name: str
     base_url: str
+    # The React website, for links to posts.
+    website_url: str
     # Websites that may call the API from a browser, such as the React app.
     allowed_origins: list[str] = []
     media_root: Path = PROJECT_ROOT / "media"
@@ -67,6 +69,7 @@ class Settings(BaseSettings):
             The validated settings.
         """
         self.base_url = self.base_url.rstrip("/")
+        self.website_url = self.website_url.rstrip("/")
         self.allowed_origins = [origin.rstrip("/") for origin in self.allowed_origins]
         self.okta_issuer = self.okta_issuer.rstrip("/")
         return self

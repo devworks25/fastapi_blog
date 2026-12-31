@@ -38,6 +38,7 @@ Docker Compose reads all of them from `.env`. "Required" means that the blog doe
 | `APP_NAME` | Required | Start of every container name |
 | `BLOG_NAME` | Required | Name in the API description |
 | `BASE_URL` | Required | Public address. Okta redirects are built from it, and `https://` limits the sign-in cookie to HTTPS. |
+| `WEBSITE_URL` | Required | Address of the website. The chat assistant links to posts with it. |
 | `ALLOWED_ORIGINS` | Empty | Websites that may call the API from a browser, written as a list: `["http://localhost:3000"]` |
 | `PUBLISH_HOST` | Required | Who can reach the containers. `127.0.0.1` means only this computer. |
 | `LISTEN_HOST` | Required | Where the API listens inside its container. Docker needs `0.0.0.0`. |

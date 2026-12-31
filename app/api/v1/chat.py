@@ -12,6 +12,7 @@ from app.models import Account
 from app.schemas.chat import ChatEnd, ChatRequest, ChatResponse
 from app.services.chat_service import ChatService
 from app.services.faq_service import NoFaqDataError
+from app.services.post_index_service import PostIndexService
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/chat", tags=["Chat"])
@@ -33,7 +34,7 @@ def getChatService(account: Account = Depends(requireUser)) -> ChatService:
 async def askAssistant(
     chatRequest: ChatRequest, database: DatabaseSession, chatService: ChatService = Depends(getChatService)
 ) -> ChatResponse:
-    """Answer a question from the FAQ documents.
+    """Answer a question from the FAQ documents and the published posts.
 
     Args:
         chatRequest: The question.
@@ -48,9 +49,10 @@ async def askAssistant(
         ServiceUnavailableError: If the documents, OpenAI, Tavily or Redis are unavailable.
     """
     sessionId = chatRequest.session_id or str(uuid4())
-    # An answer can take a while. Saving now frees the database connection for other requests.
-    await database.commit()
     try:
+        await PostIndexService(database).updateIndex()
+        # An answer can take a while. Saving now frees the database connection for other requests.
+        await database.commit()
         # LangChain isn't async, so it runs beside the other requests and doesn't stop them.
         return await run_in_threadpool(chatService.answerQuestion, chatRequest.question, sessionId)
     except NoFaqDataError as error:

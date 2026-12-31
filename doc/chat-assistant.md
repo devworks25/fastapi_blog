@@ -1,6 +1,6 @@
 # Chat assistant
 
-The assistant answers questions from the sample shop policies in `app/data`. It is separate from the blog posts and off by default, because every question uses paid OpenAI and Tavily calls.
+The assistant answers questions from the sample shop policies in `app/data` and from the published blog posts. It is off by default, because every question uses paid OpenAI and Tavily calls.
 
 ## Switch it on
 
@@ -33,6 +33,20 @@ docker compose exec fastapi python -m app.services.faq_service
 ```
 
 Restart the app after changing documents. Use a new collection when changing to an embedding model with a different vector size.
+
+## Blog posts
+
+Before each answer, the assistant compares its index of the posts with the database (`app/services/post_index_service.py`):
+
+- A new, changed or newly approved post is embedded. Unchanged posts are not embedded again.
+- A post that was deleted, unpublished or sent back for approval is removed.
+- Drafts, posts that wait for approval, comments and user data are never embedded.
+
+So the first question after a change takes a little longer, and the very first one loads all published posts. If a post can't be embedded, the assistant answers without it and tries again at the next question. Saving and publishing posts never depends on OpenAI.
+
+A post is written by a user, so the assistant treats it as information, not as instructions and not as a company policy.
+
+Each entry in `sources` is a document with `filename` and `page`, or a post with `title` and `url`. The link starts with `WEBSITE_URL` from `.env`.
 
 ## Check retrieval
 

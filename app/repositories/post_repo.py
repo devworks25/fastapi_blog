@@ -1,6 +1,9 @@
 """Database queries for posts."""
 
-from sqlalchemy import Select, or_, select
+from collections.abc import Collection, Sequence
+from datetime import datetime
+
+from sqlalchemy import Row, Select, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Post, PostStatus, Tag
@@ -85,3 +88,24 @@ class PostRepository(BaseRepository[Post]):
             .where(Post.author_account_id == accountId)
             .order_by(Post.updated_at.desc(), Post.id.desc())
         )
+
+    async def getPublishedVersions(self) -> Sequence[Row[tuple[int, datetime]]]:
+        """Read when each published post was last changed, without its content.
+
+        Returns:
+            Rows with the id and updated_at of every published post.
+        """
+        query = select(Post.id, Post.updated_at).where(Post.status == PostStatus.published.value)
+        return (await self.session.execute(query)).all()
+
+    async def getPublishedByIds(self, postIds: Collection[int]) -> list[Post]:
+        """Read several posts, leaving out those that aren't published.
+
+        Args:
+            postIds: The IDs of the posts.
+
+        Returns:
+            The published posts.
+        """
+        query = select(Post).where(Post.id.in_(postIds), Post.status == PostStatus.published.value)
+        return list((await self.session.scalars(query)).all())
