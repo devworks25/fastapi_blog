@@ -13,14 +13,26 @@ OPENAI_API_KEY=...
 TAVILY_API_KEY=...
 ```
 
-The API then has two more endpoints. Both need a blog user token:
+The API then has two more endpoints. Neither needs a sign-in:
 
 | Endpoint | Purpose |
 |---|---|
 | `POST /api/v1/chat` | Ask a question. Send the returned `session_id` again for follow-ups. |
 | `POST /api/v1/chat/end` | Delete a conversation. Otherwise it expires after 30 minutes without a question. |
 
-Conversations are private to each account.
+## Who can ask
+
+Everyone can ask about the policies and the published posts. Writing, commenting, deleting and reading one's own drafts still need a sign-in, at their own endpoints.
+
+| | Without a token | With a blog user token |
+|---|---|---|
+| Conversation | Private through its long random `session_id`, which the API chooses | Private to the account |
+| Limits | The `VISITOR_` settings below | None |
+| Web search (Tavily) | No | Yes |
+
+A token that isn't valid here, such as an administrator's, is answered with 401. Leave the header out to ask as a visitor. Above a limit, the API answers 429 before anything is sent to OpenAI.
+
+A visitor is recognized by the network address. The website and the MCP gateway pass it on in the `X-Forwarded-For` header, and the API believes only the addresses in `FORWARDED_ALLOW_IPS`. On your own computer, all browsers share one address. Before the blog goes online, set `FORWARDED_ALLOW_IPS` to exactly your own servers. Otherwise a visitor could pretend to be many. The daily limit counts everyone together, so it holds in any case.
 
 ## Documents
 
@@ -62,3 +74,7 @@ These settings are in `.env`. The ones marked as required have a value in `.env.
 | `RAG_DEBUG` | false | Logs file names, chunk IDs, distances and decisions. Leave it off when file names are sensitive. |
 | `OPENAI_CHAT_MODEL` | Required | The model that writes answers. |
 | `OPENAI_EMBEDDING_MODEL` | Required | The model that builds the index. |
+| `VISITOR_QUESTIONS_PER_HOUR` | Required | Questions of one visitor per hour, without a sign-in. |
+| `VISITOR_QUESTIONS_PER_DAY` | Required | Questions of all visitors together per day (UTC). |
+| `VISITOR_QUESTION_LENGTH` | Required | Longest question of a visitor, in characters. |
+| `FORWARDED_ALLOW_IPS` | Required | Programs that may pass on a visitor's address. |

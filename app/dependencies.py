@@ -75,6 +75,29 @@ async def requireUser(
         return await findCaller(database, loadAgentLogin(), authorization)
 
 
+async def findUser(
+    database: DatabaseSession,
+    authorization: HTTPAuthorizationCredentials | None = Depends(userTokenHeader),
+) -> Account | None:
+    """Allow everyone, and find out who it is if they are signed in.
+
+    Args:
+        database: The database session.
+        authorization: The Authorization header.
+
+    Returns:
+        The account of the blog user or agent, or None for a visitor without a token.
+
+    Raises:
+        NotAuthenticatedError: If there is a token, but it isn't valid here.
+        NotAllowedError: If an agent's token lacks the agent group.
+        ServiceUnavailableError: If the login isn't configured or Okta is unreachable.
+    """
+    if authorization is None:
+        return None
+    return await requireUser(database, authorization)
+
+
 async def requireAdmin(
     database: DatabaseSession,
     authorization: HTTPAuthorizationCredentials | None = Depends(adminTokenHeader),

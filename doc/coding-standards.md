@@ -97,6 +97,7 @@ Expected problems raise an error from `app/exceptions.py`, which carries the HTT
 | 404 | The item doesn't exist or isn't visible to the caller |
 | 409 | The web address is already used by another post |
 | 422 | A value is missing or not acceptable |
+| 429 | A visitor without a sign-in asked too many questions |
 | 500 | Something unexpected went wrong. The log has the details, the answer doesn't. |
 | 503 | PostgreSQL, Redis or Okta can't be reached, or a login isn't configured |
 

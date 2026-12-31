@@ -14,12 +14,18 @@ from langchain_core.embeddings import DeterministicFakeEmbedding  # noqa: E402
 from langchain_core.messages import AIMessage  # noqa: E402
 
 from app.api.v1 import admin, chat, my_posts  # noqa: E402
+from app.auth import sign_in  # noqa: E402
 from app.auth.okta_logins import loadUserLogin  # noqa: E402
 from app.config import getSettings  # noqa: E402
-from app.exceptions import registerExceptionHandlers  # noqa: E402
+from app.exceptions import TooManyRequestsError, registerExceptionHandlers  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Post  # noqa: E402
-from app.services import chat_service, faq_service, post_index_service  # noqa: E402
+from app.services import (  # noqa: E402
+    chat_service,
+    faq_service,
+    post_index_service,
+    visitor_limit_service,
+)
 from tests.conftest import openTestClient  # noqa: E402
 from tests.fake_okta import FakeOkta  # noqa: E402
 
@@ -76,8 +82,11 @@ async def chatClient(
         """
         return DeterministicFakeEmbedding(size=8)
 
-    def openAgent() -> EchoAgent:
+    def openAgent(canSearchWeb: bool) -> EchoAgent:
         """Replace the language model.
+
+        Args:
+            canSearchWeb: Whether the real one would get the web search.
 
         Returns:
             The stand-in agent.
@@ -86,6 +95,8 @@ async def chatClient(
 
     monkeypatch.setattr(faq_service, "OpenAIEmbeddings", createEmbeddings)
     monkeypatch.setattr(chat_service, "buildAgent", openAgent)
+    # The tests count questions in their own Redis database, never in the blog's.
+    monkeypatch.setattr(visitor_limit_service, "openRedis", sign_in.openRedis)
     faq_service.openVectorStore.cache_clear()
     post_index_service.openPostStore.cache_clear()
     application = FastAPI()
@@ -130,12 +141,76 @@ def testChatIsOffByDefault() -> None:
     assert not [path for path in app.openapi()["paths"] if "chat" in path]
 
 
-async def testChatNeedsUserToken(chatClient: AsyncClient, adminHeaders: dict[str, str]) -> None:
-    """Anonymous callers can't spend OpenAI credit."""
-    assert (await chatClient.post("/api/v1/chat", json={"question": "Hi"})).status_code == 401
+async def testVisitorsCanAsk(chatClient: AsyncClient, adminHeaders: dict[str, str]) -> None:
+    """Asking needs no token, but a wrong one is still reported."""
+    answer = await chatClient.post("/api/v1/chat", json={"question": "Returns?"})
+    assert answer.status_code == 200
+    assert answer.json()["sources"][0]["filename"] == "test_policy.txt"
     assert (
         await chatClient.post("/api/v1/chat", json={"question": "Hi"}, headers=adminHeaders)
     ).status_code == 401
+
+
+async def testVisitorConversationsArePrivate(chatClient: AsyncClient, userHeaders: dict[str, str]) -> None:
+    """A visitor continues only a conversation whose random ID they were given."""
+    chosen = {"question": "Returns?", "session_id": "easy"}
+    first = (await chatClient.post("/api/v1/chat", json=chosen)).json()
+    assert first["session_id"] != "easy"
+    assert (await chatClient.post("/api/v1/chat", json=chosen)).json()["answer"] == "Read 3 messages"
+    followUp = {"question": "And receipts?", "session_id": first["session_id"]}
+    assert (await chatClient.post("/api/v1/chat", json=followUp)).json()["answer"] == "Read 5 messages"
+
+    # A user's conversation and a visitor's never meet, even with the same ID.
+    userAnswer = await chatClient.post("/api/v1/chat", json=followUp, headers=userHeaders)
+    assert userAnswer.json()["answer"] == "Read 3 messages"
+    ending = {"session_id": first["session_id"]}
+    assert (await chatClient.post("/api/v1/chat/end", json=ending)).status_code == 204
+    assert (await chatClient.post("/api/v1/chat", json=followUp)).json()["answer"] == "Read 3 messages"
+    await chatClient.post("/api/v1/chat/end", json=ending, headers=userHeaders)
+
+
+async def testVisitorsHaveLimits(
+    chatClient: AsyncClient, userHeaders: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Long and too many questions are refused, but not those of signed-in people."""
+    monkeypatch.setattr(getSettings(), "visitor_question_length", 10)
+    monkeypatch.setattr(getSettings(), "visitor_questions_per_hour", 2)
+    monkeypatch.setattr(getSettings(), "visitor_questions_per_day", 3)
+    question = {"question": "Returns?"}
+    tooLong = await chatClient.post("/api/v1/chat", json={"question": "x" * 11})
+    assert tooLong.status_code == 422
+    statuses = [(await chatClient.post("/api/v1/chat", json=question)).status_code for _ in range(3)]
+    assert statuses == [200, 200, 429]
+
+    # The refused question didn't count for everyone, so one is left for other visitors.
+    await visitor_limit_service.VisitorLimitService("10.0.0.1").countQuestion("Tea?")
+    with pytest.raises(TooManyRequestsError, match="Today"):
+        await visitor_limit_service.VisitorLimitService("10.0.0.2").countQuestion("Tea?")
+    assert (await chatClient.post("/api/v1/chat", json=question, headers=userHeaders)).status_code == 200
+
+
+def testVisitorsGetNoWebSearch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The paid web search is only for people who are signed in."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    monkeypatch.setenv("TAVILY_API_KEY", "test")
+    toolNames = []
+
+    def rememberTools(model: object, tools: list, system_prompt: str) -> None:
+        """Note the tools instead of building an agent.
+
+        Args:
+            model: The language model.
+            tools: The offered tools.
+            system_prompt: The rules.
+        """
+        toolNames.append([tool.name for tool in tools])
+
+    monkeypatch.setattr(chat_service, "createAgent", rememberTools)
+    chat_service.buildAgent.cache_clear()
+    chat_service.buildAgent(canSearchWeb=False)
+    chat_service.buildAgent(canSearchWeb=True)
+    chat_service.buildAgent.cache_clear()
+    assert toolNames == [["searchKnowledge"], ["searchKnowledge", "tavily_search"]]
 
 
 async def testConversationsArePrivate(

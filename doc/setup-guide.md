@@ -88,7 +88,7 @@ Docker Compose sets these itself. They matter only when you run the app directly
 
 ### Chat assistant
 
-`CHAT_ENABLED`, `BLOG_INSTALL_TARGET`, `OPENAI_API_KEY`, `OPENAI_CHAT_MODEL`, `OPENAI_EMBEDDING_MODEL`, `TAVILY_API_KEY`, `RAG_COLLECTION`, `RAG_MAX_DISTANCE` and `RAG_DEBUG` are explained in [Chat assistant](chat-assistant.md).
+`CHAT_ENABLED`, `BLOG_INSTALL_TARGET`, `OPENAI_API_KEY`, `OPENAI_CHAT_MODEL`, `OPENAI_EMBEDDING_MODEL`, `TAVILY_API_KEY`, `RAG_COLLECTION`, `RAG_MAX_DISTANCE`, `RAG_DEBUG`, `FORWARDED_ALLOW_IPS` and the `VISITOR_` limits are explained in [Chat assistant](chat-assistant.md).
 
 ### No longer used
 

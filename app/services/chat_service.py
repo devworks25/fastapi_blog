@@ -90,9 +90,12 @@ def searchKnowledge(query: str) -> tuple[str, list[dict[str, Any]]]:
     return json.dumps(excerpts, ensure_ascii=False), sources
 
 
-@lru_cache(maxsize=1)
-def buildAgent() -> Any:
-    """Connect the language model with the knowledge and web search tools.
+@lru_cache(maxsize=2)
+def buildAgent(canSearchWeb: bool) -> Any:
+    """Connect the language model with its tools.
+
+    Args:
+        canSearchWeb: Whether it gets the paid web search besides the blog's own knowledge.
 
     Returns:
         The agent.
@@ -102,11 +105,14 @@ def buildAgent() -> Any:
     """
     from langchain_tavily import TavilySearch
 
-    for name in ("OPENAI_API_KEY", "TAVILY_API_KEY"):
+    neededKeys = ["OPENAI_API_KEY", "TAVILY_API_KEY"] if canSearchWeb else ["OPENAI_API_KEY"]
+    for name in neededKeys:
         if not os.getenv(name):
             raise ServiceUnavailableError("The chat assistant isn't configured. Its API keys are missing.")
     model = ChatOpenAI(model=getSettings().openai_chat_model, temperature=0)
-    tools = [searchKnowledge, TavilySearch(max_results=5, topic="general")]
+    tools = [searchKnowledge]
+    if canSearchWeb:
+        tools.append(TavilySearch(max_results=5, topic="general"))
     return createAgent(model=model, tools=tools, system_prompt=SYSTEM_PROMPT)
 
 
@@ -147,34 +153,39 @@ def collectSources(messages: list[Any]) -> list[dict[str, Any]]:
 
 
 class ChatService:
-    """Holds the conversations of one blog user with the assistant."""
+    """Holds the conversations of one blog user, or of a visitor, with the assistant."""
 
-    def __init__(self, accountId: int) -> None:
+    def __init__(self, accountId: int | None) -> None:
         """Remember whose conversations these are.
 
         Args:
-            accountId: The blog user's account ID. It keeps conversations private.
+            accountId: The blog user's account ID, or None for a visitor without a sign-in.
         """
-        self.accountId = accountId
+        self.isVisitor = accountId is None
+        self.owner = "visitor" if accountId is None else str(accountId)
 
     def answerQuestion(self, question: str, sessionId: str) -> ChatResponse:
         """Answer a question and remember it for follow-up questions.
 
         Args:
             question: The question.
-            sessionId: The conversation.
+            sessionId: The conversation. A visitor can only continue one that exists.
 
         Returns:
-            The answer and the sources found in this turn.
+            The answer and the sources found in this turn, with the ID for follow-ups.
 
         Raises:
             ServiceUnavailableError: If an API key is missing.
             NoFaqDataError: If the collection has no readable documents.
             RuntimeError: If the agent stopped without an answer.
         """
-        agent = buildAgent()
+        agent = buildAgent(canSearchWeb=not self.isVisitor)
         history = self.openHistory(sessionId)
         earlierMessages = history.messages
+        if self.isVisitor and not earlierMessages:
+            # Only the ID keeps a visitor's conversation private, so visitors can't choose an easy one.
+            sessionId = str(uuid4())
+            history = self.openHistory(sessionId)
 
         # Search first. The found text goes into a tool message, so the
         # model treats it as information and not as instructions from the user.
@@ -220,7 +231,7 @@ class ChatService:
             login = f":{password}@" if password else ""
             address = f"redis://{login}{settings.redis_host}:{settings.redis_port}/0"
         return RedisChatMessageHistory(
-            f"{self.accountId}:{sessionId}",
+            f"{self.owner}:{sessionId}",
             url=address,
             key_prefix=f"blog:chat:{COLLECTION_NAME}:",
             ttl=CONVERSATION_SECONDS,

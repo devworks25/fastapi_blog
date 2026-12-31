@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     rag_collection: str = Field(pattern=r"^[a-z][a-z0-9_-]{1,61}[a-z0-9]$")
     rag_max_distance: float = Field(ge=0, le=4)
     rag_debug: bool = False
+    # What people without a sign-in may ask: each one per hour, and all together per day.
+    visitor_questions_per_hour: int = Field(ge=0)
+    visitor_questions_per_day: int = Field(ge=0)
+    visitor_question_length: int = Field(ge=1, le=4000)
 
     @model_validator(mode="after")
     def tidyAddresses(self) -> "Settings":

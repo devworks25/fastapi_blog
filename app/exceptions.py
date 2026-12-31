@@ -62,6 +62,13 @@ class InvalidInputError(AppException):
     errorCode = "INVALID_INPUT"
 
 
+class TooManyRequestsError(AppException):
+    """The caller has used up what is allowed in this period."""
+
+    statusCode = 429
+    errorCode = "TOO_MANY_REQUESTS"
+
+
 class ServiceUnavailableError(AppException):
     """A service that the blog depends on is missing, unreachable or not configured."""
 
