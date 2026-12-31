@@ -21,16 +21,16 @@ The full version is in the [coding standards](../../../doc/coding-standards.md).
 
 ## Structure
 
-A request passes through these folders in `app/`, in this order:
+Every subject has its own folder in `app/`: `account`, `auth`, `comment`, `image` and `post`. A request passes through its files in this order:
 
-| Folder | Holds |
+| File | Holds |
 |---|---|
-| `api/v1/` | Endpoints. Short: read the request, call one service, return its answer |
-| `services/` | The rules of the blog, one class per subject |
-| `repositories/` | Database queries, one class per table |
-| `models/` | Database tables |
+| `router.py`, `admin_router.py` | Endpoints. Short: read the request, call one service, return its answer |
+| `service.py` | The rules of the subject |
+| `repository.py` | Database queries |
+| `models.py` | Database tables |
 
-Around them are `schemas/` (JSON formats), `auth/` (Okta logins, token checks and the caller), `account/` (people who signed in), `dependencies.py` (the services) and `core/` (settings, database, errors and what all subjects share).
+`schemas.py` holds the JSON formats. `core/` holds what all subjects share: settings, database and errors. `main.py` connects the routers and protects everything below `/admin`. The chat assistant is still in `api/`, `schemas/` and `services/`.
 
 ## Add a setting
 

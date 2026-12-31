@@ -15,13 +15,12 @@ from langchain_core.documents import Document  # noqa: E402
 from langchain_core.embeddings import DeterministicFakeEmbedding  # noqa: E402
 from langchain_core.messages import AIMessage, ToolMessage  # noqa: E402
 
-from app.api.v1 import admin, chat, my_posts  # noqa: E402
 from app.auth import service as sign_in  # noqa: E402
 from app.auth.okta_logins import loadUserLogin  # noqa: E402
 from app.core.config import getSettings  # noqa: E402
 from app.core.exceptions import TooManyRequestsError, registerExceptionHandlers  # noqa: E402
-from app.main import app  # noqa: E402
-from app.models import Post  # noqa: E402
+from app.main import app, registerRouters  # noqa: E402
+from app.post.models import Post  # noqa: E402
 from app.services import (  # noqa: E402
     chat_service,
     faq_service,
@@ -103,8 +102,7 @@ async def chatClient(
     post_index_service.openPostStore.cache_clear()
     application = FastAPI()
     registerExceptionHandlers(application)
-    for module in (chat, admin, my_posts):
-        application.include_router(module.router, prefix="/api/v1")
+    registerRouters(application, isChatEnabled=True)
     async with openTestClient(application) as client:
         yield client
     faq_service.openVectorStore.cache_clear()

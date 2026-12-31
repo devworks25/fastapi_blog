@@ -5,9 +5,8 @@ from fastapi import APIRouter, Depends, status
 from app.account.models import Account
 from app.auth.dependencies import requireUser
 from app.core.schemas import DatabaseId, ErrorResponse, PageNumber, PageSize
-from app.dependencies import getPostService
-from app.schemas.post import PostInput, PostListResponse, PostResponse
-from app.services.post_service import PostService
+from app.post.schemas import PostInput, PostListResponse, PostResponse
+from app.post.service import PostService, getPostService
 
 router = APIRouter(prefix="/me/posts", tags=["My posts"], responses={401: {"model": ErrorResponse}})
 

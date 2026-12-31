@@ -1,7 +1,5 @@
 """Rules for reading, writing and publishing posts."""
 
-import re
-import unicodedata
 from datetime import UTC, datetime
 
 from sqlalchemy import Select
@@ -9,11 +7,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.account.models import Account
+from app.core.database import DatabaseSession
 from app.core.exceptions import ConflictError, InvalidInputError, NotFoundError
-from app.models import Post, PostStatus, Tag
-from app.repositories.post_repo import PostRepository
-from app.repositories.tag_repo import TagRepository
-from app.schemas.post import (
+from app.post.models import Post, PostStatus, Tag
+from app.post.repository import PostRepository
+from app.post.schemas import (
     NewPostInput,
     PostInput,
     PostListResponse,
@@ -21,9 +19,9 @@ from app.schemas.post import (
     PostSummaryResponse,
     TagWithCountResponse,
 )
+from app.post.slugs import createSlug
+from app.post.tag_repository import TagRepository
 
-# A slug is the readable part of a post's web address, such as "my-first-post".
-MAX_SLUG_LENGTH = 180
 # With True, posts by blog users stay drafts until an administrator publishes them, and
 # changing a published post hides it until the next approval. With False, they go public at once.
 USER_POSTS_NEED_APPROVAL = True
@@ -470,52 +468,13 @@ class PostService:
         return slug
 
 
-def createSlug(text: str) -> str:
-    """Turn a title into a readable part of a web address, called a slug.
-
-    For example, "Hello, World!" becomes "hello-world".
+def getPostService(database: DatabaseSession) -> PostService:
+    """Create the post service for one request.
 
     Args:
-        text: A title or tag name in any language.
+        database: The database session.
 
     Returns:
-        Lowercase words joined by hyphens. Empty if the text has no letters or digits.
+        The post service.
     """
-    # Remove accents, so that "Café" becomes "cafe".
-    plainText = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
-    slug = joinWords(plainText, r"[^a-z0-9]+")
-    if slug != "":
-        return slug
-    # The title has no Latin letters. Keep the letters of its own language.
-    return joinWords(replaceSymbols(text), r"-+")
-
-
-def joinWords(text: str, separatorPattern: str) -> str:
-    """Join the words of a text with single hyphens.
-
-    Args:
-        text: The text.
-        separatorPattern: A regular expression for what stands between words.
-
-    Returns:
-        The joined words in lowercase, shortened to the maximum length.
-    """
-    joinedText = re.sub(separatorPattern, "-", text.lower())
-    return joinedText[:MAX_SLUG_LENGTH].strip("-")
-
-
-def replaceSymbols(text: str) -> str:
-    """Replace everything that is not a letter or digit with a hyphen.
-
-    Args:
-        text: Text in any language.
-
-    Returns:
-        The text with hyphens in place of spaces and symbols.
-    """
-    result = ""
-    for character in text:
-        # Unicode categories starting with L, M and N are letters, accents and numbers.
-        isLetterOrDigit = unicodedata.category(character)[0] in "LMN"
-        result += character if isLetterOrDigit else "-"
-    return result
+    return PostService(database)

@@ -3,11 +3,12 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.account.models import Account, AccountRole
+from app.comment.models import Comment
+from app.comment.repository import CommentRepository
+from app.comment.schemas import AdminCommentResponse, CommentInput, CommentListResponse, CommentResponse
+from app.core.database import DatabaseSession
 from app.core.exceptions import NotAllowedError, NotFoundError
-from app.models import Comment
-from app.repositories.comment_repo import CommentRepository
-from app.schemas.comment import AdminCommentResponse, CommentInput, CommentListResponse, CommentResponse
-from app.services.post_service import PostService
+from app.post.service import PostService
 
 # With True, readers see a blog user's comment only after an administrator shows it.
 # With False, new comments appear at once.
@@ -145,3 +146,15 @@ class CommentService:
         if comment is None:
             raise NotFoundError("This comment doesn't exist.")
         return comment
+
+
+def getCommentService(database: DatabaseSession) -> CommentService:
+    """Create the comment service for one request.
+
+    Args:
+        database: The database session.
+
+    Returns:
+        The comment service.
+    """
+    return CommentService(database)

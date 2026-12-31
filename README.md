@@ -30,23 +30,20 @@ Reading works right away. Signing in needs Okta. The [Okta guide](doc/okta-setup
 ```text
 app/
   main.py            Puts the application together. Start reading here.
-  dependencies.py    Prepares the services of posts, comments and images
   core/              Shared code: settings, database, errors and the log
-  api/
-    router.py        Collects all endpoints
-    v1/              Endpoints: posts, comments, users, admin, chat
   auth/              The Okta logins, token checks and the caller of a request
   account/           The people who have signed in
-  models/            Database tables
-  schemas/           JSON formats
-  services/          The rules of the blog, one class per subject
-  repositories/      Database queries, one class per table
+  post/              Posts and their tags
+  comment/           Comments
+  image/             Cover images
+  api/ schemas/ services/   The optional chat assistant
+  data/              The policies that the assistant reads
 migrations/          Changes to the database tables
 tests/               Automated tests
 doc/                 Guides and diagrams
 ```
 
-A request goes from an endpoint in `api` to a service, then to a repository, and then to the database. The design follows [this FastAPI guide](https://dev.to/datanestdigital/production-ready-fastapi-project-structure-2026-guide-b1g), and the [coding standards](doc/coding-standards.md#design) say where it differs. A second version of the API would get its own folder, `api/v2`, next to `v1`.
+Every subject has its own folder with the same files: `router.py` holds the endpoints, `schemas.py` the JSON formats, `service.py` the rules, `repository.py` the database queries and `models.py` the tables. A request goes from the router to the service, then to the repository, and then to the database. The design follows [this FastAPI guide](https://dev.to/datanestdigital/production-ready-fastapi-project-structure-2026-guide-b1g), and the [coding standards](doc/coding-standards.md#design) say where it differs. `main.py` connects the routers and gives them the address `/api/v1`.
 
 ## Test it
 

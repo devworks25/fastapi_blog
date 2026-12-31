@@ -7,8 +7,9 @@ from uuid import uuid4
 from fastapi.concurrency import run_in_threadpool
 from PIL import Image, ImageOps
 
+from app.core.config import getSettings
 from app.core.exceptions import InvalidInputError, ServiceUnavailableError
-from app.schemas.post import ImageResponse
+from app.image.schemas import ImageResponse
 
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 MAX_PIXELS = 40_000_000
@@ -96,3 +97,12 @@ def readPicture(imageBytes: bytes) -> Image.Image:
         return picture.convert("RGBA" if isTransparent else "RGB")
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
         raise InvalidInputError("The file isn't a readable JPEG, PNG, WebP or AVIF image.") from error
+
+
+def getImageService() -> ImageService:
+    """Create the image service for one request.
+
+    Returns:
+        The image service, which stores files in the media folder.
+    """
+    return ImageService(getSettings().media_root)

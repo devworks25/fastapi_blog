@@ -16,7 +16,7 @@ Real posts are at stake, so keep this order. Copy the checklist and tick off eac
 - [ ] 6. Tables upgraded and health checked
 ```
 
-1. Change the table in `app/models/`.
+1. Change the table in the `models.py` of its subject, such as `app/post/models.py`. A new `models.py` also needs an import in `migrations/env.py`, or Alembic doesn't see its tables.
 2. With the containers running, create the migration:
 
    ```bash

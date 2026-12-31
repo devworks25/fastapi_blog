@@ -1,4 +1,4 @@
-"""The JSON formats for posts, tags and cover images."""
+"""The JSON formats for posts and tags."""
 
 from datetime import datetime
 from typing import Annotated
@@ -96,9 +96,3 @@ class PostListResponse(BaseModel):
     total: int
     page: int
     page_size: int
-
-
-class ImageResponse(BaseModel):
-    """A stored cover image."""
-
-    path: str

@@ -7,7 +7,7 @@ from sqlalchemy import Row, Select, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.repository import BaseRepository
-from app.models import Post, PostStatus, Tag
+from app.post.models import Post, PostStatus, Tag
 
 
 class PostRepository(BaseRepository[Post]):

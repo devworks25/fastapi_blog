@@ -10,8 +10,8 @@ from langchain_core.documents import Document
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import getSettings
-from app.models import Post
-from app.repositories.post_repo import PostRepository
+from app.post.models import Post
+from app.post.repository import PostRepository
 from app.services.faq_service import openStore, searchStore, splitDocuments
 
 POST_COLLECTION = "blog_posts"

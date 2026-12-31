@@ -17,7 +17,7 @@ The rule is about functions only:
 | Constants | Capitals | `MAX_UPLOAD_BYTES` |
 | Local variables | camelCase | `loginAttempt` |
 | Database columns, settings and API fields | snake_case | `published_at` |
-| Python files | snake_case | `post_service.py` |
+| Python files | snake_case | `token_check.py` |
 
 There is one exception, `__init__`. Python fixes this name for the method that sets up a new object, so it can't be changed. Calling a library's snake_case function is fine. If a library ever forces another exception, list it here and in the test.
 
@@ -46,7 +46,7 @@ The code should be readable for someone who is new to Python:
 The code follows the guide [Production-ready FastAPI project structure](https://dev.to/datanestdigital/production-ready-fastapi-project-structure-2026-guide-b1g):
 
 - **Endpoints are short.** They read the request, call one service and return its answer.
-- **Services hold the rules.** Each one is a class, such as `PostService`, that gets the database session and creates the repositories it needs. It returns the JSON formats from `app/schemas`.
+- **Services hold the rules.** Each one is a class, such as `PostService`, that gets the database session and creates the repositories it needs. It returns the JSON formats from the `schemas.py` of its subject.
 - **Repositories hold the queries.** `BaseRepository` can find, page, count, create, update and delete the rows of any table. `PostRepository` and the others add the queries of their own table.
 - **FastAPI hands out the services.** An endpoint asks for one with `Depends(getPostService)`, so a test can replace it.
 - **One request, one session.** `DatabaseSessionManager` saves all changes when the request succeeds and undoes all of them after an error. Services and repositories never commit. The chat endpoint is the only exception, because an answer can take long.
@@ -66,19 +66,29 @@ It differs from the guide on purpose in these points:
 
 ## Structure
 
-| Place | May use | Holds |
-|---|---|---|
-| `dependencies.py` | `services` | The services of posts, comments and images |
-| `app/api` | `dependencies.py`, `auth`, `account`, `services`, `models`, `schemas` | Endpoints |
-| `app/auth` | `account` | The Okta logins, token checks and the caller |
-| `app/account` | `auth` | The people who have signed in |
-| `app/core` | nothing else | Settings, database, errors and other shared code |
-| `app/services` | `account`, `repositories`, `models`, `schemas` | Blog rules |
-| `app/repositories` | `models` | Database queries |
-| `app/schemas` | nothing else | JSON formats |
-| `app/models` | nothing else | Database tables |
+Each subject has one folder in `app`, with only the files it needs:
 
-Every folder may also use `app/core`. A new subject, such as categories, gets one file in each folder that it needs.
+| File | Holds |
+|---|---|
+| `router.py` | Endpoints. `admin_router.py` holds those for administrators |
+| `schemas.py` | JSON formats |
+| `service.py` | The rules, and the function that hands out the service |
+| `repository.py` | Database queries |
+| `models.py` | Database tables |
+
+| Folder | May use | Holds |
+|---|---|---|
+| `core` | nothing else | Settings, database, errors and other shared code |
+| `account` | `auth` | The people who have signed in |
+| `auth` | `account` | The Okta logins, token checks and the caller |
+| `image` | `auth`, `account` | Cover images |
+| `post` | `auth`, `account` | Posts and tags |
+| `comment` | `auth`, `account`, `post` | Comments |
+| `services`, `schemas`, `api` | `auth`, `account`, `post` | The optional chat assistant |
+
+Every folder may also use `core`. `main.py` connects the routers of all subjects. It also puts the check for administrators in front of every admin endpoint.
+
+A new subject, such as categories, is one new folder and a line in `registerRouters` in `main.py`. If it has a table, `migrations/env.py` must import its models.
 
 ## Errors
 
@@ -104,4 +114,4 @@ Expected problems raise an error from `app/core/exceptions.py`, which carries th
 
 ## Database changes
 
-Change `app/models`, then create a migration with `alembic revision --autogenerate -m "what changed"` and read it before running it. A test fails when models and migrations differ. Update `doc/database/database-schema.mmd` too.
+Change the `models.py` of the subject, then create a migration with `alembic revision --autogenerate -m "what changed"` and read it before running it. A test fails when models and migrations differ. Update `doc/database/database-schema.mmd` too.

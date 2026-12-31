@@ -5,12 +5,16 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine
 
+from app.account import models as accountModels  # noqa: F401
+from app.comment import models as commentModels  # noqa: F401
 from app.core.config import getSettings
-from app.models import Base
+from app.core.models import Base
+from app.post import models as postModels  # noqa: F401
 
 if context.config.config_file_name and context.config.attributes.get("configureLogging", True):
     fileConfig(context.config.config_file_name, disable_existing_loggers=False)
 
+# Base only knows the tables whose models are imported above. A new subject with a table needs a line there.
 targetMetadata = Base.metadata
 
 

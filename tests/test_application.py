@@ -8,10 +8,10 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
-from app.api.router import reportHealth
 from app.core.exceptions import registerExceptionHandlers
 from app.core.logging import JsonFormatter
 from app.core.middleware import addMiddleware
+from app.main import reportHealth
 from tests.conftest import openTestClient
 
 

@@ -1,32 +1,33 @@
 flowchart TB
-    apiClient["«component»<br/>API client,<br/>later a React app"]
+    apiClient["«component»<br/>API client,<br/>such as the website"]
     subgraph application["FastAPI application"]
-        api["«component»<br/>app.api<br/>Endpoints"]
-        dependencies["«component»<br/>dependencies<br/>Session, caller<br/>and services"]
-        security["«component»<br/>auth.token_check<br/>Token checks"]
-        auth["«component»<br/>app.auth<br/>Two Okta logins"]
-        services["«component»<br/>app.services<br/>Service classes, optional<br/>FAQ assistant"]
-        repositories["«component»<br/>app.repositories<br/>Repository classes"]
-        models["«component»<br/>app.models<br/>Database tables"]
+        main["«component»<br/>app.main<br/>Connects all routers"]
+        auth["«component»<br/>app.auth<br/>Okta logins and<br/>token checks"]
+        account["«component»<br/>app.account<br/>People who signed in"]
+        comment["«component»<br/>app.comment<br/>Comments"]
+        post["«component»<br/>app.post<br/>Posts and tags"]
+        image["«component»<br/>app.image<br/>Cover images"]
+        chat["«component»<br/>Chat assistant,<br/>optional"]
     end
     okta["«external»<br/>Okta"]
     openai["«external»<br/>OpenAI and Tavily"]
     postgres[("PostgreSQL")]
     redis[("Redis")]
     media[("Image folder")]
-    apiClient -->|"JSON and access token"| api
-    api --> dependencies
-    api -->|"sign-in"| auth
-    api --> services
-    dependencies --> security
-    auth --> security
-    security -->|"signing keys"| okta
-    auth --> okta
-    auth --> services
+    apiClient -->|"JSON and access token"| main
+    main --> comment
+    main --> post
+    main --> image
+    main --> auth
+    main -.->|"when enabled"| chat
+    comment --> post
+    chat --> post
+    auth --> account
+    auth -->|"sign-in, signing keys"| okta
     auth -->|"started sign-ins"| redis
-    services --> repositories
-    repositories --> models
-    repositories --> postgres
-    services --> media
-    services -.->|"conversations"| redis
-    services -.->|"when enabled"| openai
+    account --> postgres
+    comment --> postgres
+    post --> postgres
+    image --> media
+    chat -->|"conversations"| redis
+    chat --> openai

@@ -1,34 +1,18 @@
-"""Endpoints about the signed-in blog user."""
+"""Endpoints that store cover images."""
 
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, UploadFile, status
 
 from app.account.models import Account
-from app.account.schemas import ProfileResponse
 from app.auth.dependencies import requireUser
 from app.core.schemas import ErrorResponse
-from app.dependencies import getImageService
-from app.schemas.post import ImageResponse
-from app.services.image_service import MAX_UPLOAD_BYTES, ImageService
+from app.image.schemas import ImageResponse
+from app.image.service import MAX_UPLOAD_BYTES, ImageService, getImageService
 
 router = APIRouter(tags=["Users"])
-
-
-@router.get("/me", response_model=ProfileResponse, responses={401: {"model": ErrorResponse}})
-async def readProfile(account: Account = Depends(requireUser)) -> Account:
-    """Read the caller's own profile.
-
-    Args:
-        account: The caller.
-
-    Returns:
-        The blog user's account.
-
-    Raises:
-        NotAuthenticatedError: If the caller has no valid blog user token.
-    """
-    return account
+# main.py adds /api/v1/admin and the check for administrators.
+adminRouter = APIRouter()
 
 
 @router.post(
@@ -54,6 +38,28 @@ async def uploadOwnImage(
 
     Raises:
         NotAuthenticatedError: If the caller has no valid blog user token.
+        InvalidInputError: If the file isn't an acceptable image.
+        ServiceUnavailableError: If the image folder can't be written.
+    """
+    # One byte more than allowed is enough to notice that a file is too large.
+    imageBytes = await file.read(MAX_UPLOAD_BYTES + 1)
+    return await imageService.saveCoverImage(imageBytes)
+
+
+@adminRouter.post("/images", response_model=ImageResponse, status_code=status.HTTP_201_CREATED)
+async def uploadImage(
+    file: Annotated[UploadFile, File()], imageService: ImageService = Depends(getImageService)
+) -> ImageResponse:
+    """Store a cover image.
+
+    Args:
+        file: A JPEG, PNG, WebP or AVIF image of up to 8 MB.
+        imageService: Does the work.
+
+    Returns:
+        The path to use as cover_image.
+
+    Raises:
         InvalidInputError: If the file isn't an acceptable image.
         ServiceUnavailableError: If the image folder can't be written.
     """

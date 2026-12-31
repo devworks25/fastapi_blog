@@ -7,7 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.account.models import Account
 from app.core.models import Base
-from app.models.post import Post
+from app.post.models import Post
 
 
 class Comment(Base):

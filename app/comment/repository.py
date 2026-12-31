@@ -3,8 +3,8 @@
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.comment.models import Comment
 from app.core.repository import BaseRepository
-from app.models import Comment
 
 
 class CommentRepository(BaseRepository[Comment]):
