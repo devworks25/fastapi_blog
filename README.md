@@ -65,5 +65,5 @@ The tests use their own databases and a stand-in for Okta, so they never touch y
 - [Setup guide](doc/setup-guide.md): environment variables, upgrades and common problems
 - [Diagrams](doc/README.md): architecture, database, UML models and flows
 - [Coding standards](doc/coding-standards.md): function names, docstrings and code structure
-- The AI agents of the website's chat are in the `fast_api_blog_mcp` project, in `docs/chat-agents.md`
+- The AI agents of the website's chat are in the `genai_blog_mcp` project, in `docs/chat-agents.md`
 - [Chat assistant](doc/chat-assistant.md): the optional assistant that answers from the policies and the published posts

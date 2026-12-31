@@ -35,7 +35,7 @@ Docker Compose reads all of them from `.env`. "Required" means that the blog doe
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `APP_NAME` | Required | Start of every container name |
+| `APP_NAME` | Required | Name of the project in Docker, and the start of every container name. Docker keeps uploaded images and Redis data under this name, so a new name starts without them. |
 | `BLOG_NAME` | Required | Name in the API description |
 | `BASE_URL` | Required | Public address. Okta redirects are built from it, and `https://` limits the sign-in cookie to HTTPS. |
 | `WEBSITE_URL` | Required | Address of the website. The chat assistant links to posts with it. |

@@ -1,4 +1,6 @@
 # Every value comes from .env. ${NAME:?} is required: Docker Compose stops if it is missing.
+name: ${APP_NAME:?}
+
 services:
   postgres:
     image: ${POSTGRES_VERSION:?}
@@ -34,6 +36,8 @@ services:
       - postgres
     ports:
       - "${PUBLISH_HOST:?}:${PGADMIN_PORT:?}:80"
+    volumes:
+      - pgadmin:/var/lib/pgadmin
     restart: unless-stopped
     networks:
       data-network:
@@ -149,6 +153,7 @@ services:
 
 volumes:
   media:
+  pgadmin:
   redis-db-sync:
 
 networks:
