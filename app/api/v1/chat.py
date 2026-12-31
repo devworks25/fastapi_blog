@@ -6,8 +6,9 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, Request, status
 from fastapi.concurrency import run_in_threadpool
 
-from app.dependencies import DatabaseSession, findUser
-from app.exceptions import AppException, ServiceUnavailableError
+from app.core.database import DatabaseSession
+from app.core.exceptions import AppException, ServiceUnavailableError
+from app.dependencies import findUser
 from app.models import Account
 from app.schemas.chat import ChatEnd, ChatRequest, ChatResponse
 from app.services.chat_service import ChatService

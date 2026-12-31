@@ -7,7 +7,7 @@ Okta gives each of them only to the members of the right group.
 
 from dataclasses import dataclass, field
 
-from app.config import getSettings
+from app.core.config import getSettings
 from app.models import AccountRole
 
 BASIC_SCOPES = "openid profile email"

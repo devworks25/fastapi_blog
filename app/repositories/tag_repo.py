@@ -4,8 +4,8 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.repository import BaseRepository
 from app.models import Post, PostStatus, Tag, post_tags
-from app.repositories.base import BaseRepository
 
 
 class TagRepository(BaseRepository[Tag]):

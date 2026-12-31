@@ -15,8 +15,8 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
 
-from app.config import getSettings
-from app.exceptions import ServiceUnavailableError
+from app.core.config import getSettings
+from app.core.exceptions import ServiceUnavailableError
 from app.schemas.chat import ChatResponse
 from app.services.faq_service import COLLECTION_NAME, findDocuments
 from app.services.post_index_service import findPostExcerpts

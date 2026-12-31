@@ -2,10 +2,10 @@
 
 from fastapi import APIRouter, Depends, status
 
+from app.core.schemas import DatabaseId, ErrorResponse
 from app.dependencies import getCommentService, requireAccount, requireUser
 from app.models import Account
 from app.schemas.comment import CommentInput, CommentResponse
-from app.schemas.common import DatabaseId, ErrorResponse
 from app.services.comment_service import CommentService
 
 router = APIRouter(tags=["Comments"])

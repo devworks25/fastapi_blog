@@ -7,12 +7,12 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from app.api.router import router
-from app.config import getSettings
+from app.core.config import getSettings
+from app.core.database import closeRedis, sessionManager
+from app.core.exceptions import registerExceptionHandlers
 from app.core.logging import setUpLogging
-from app.database import closeRedis, sessionManager
-from app.exceptions import registerExceptionHandlers
-from app.middleware import addMiddleware
-from app.schemas.common import ErrorResponse
+from app.core.middleware import addMiddleware
+from app.core.schemas import ErrorResponse
 
 
 @asynccontextmanager

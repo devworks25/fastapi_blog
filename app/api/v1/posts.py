@@ -2,8 +2,8 @@
 
 from fastapi import APIRouter, Depends
 
+from app.core.schemas import ErrorResponse, PageNumber, PageSize, SearchText, TagSlug
 from app.dependencies import getPostService
-from app.schemas.common import ErrorResponse, PageNumber, PageSize, SearchText, TagSlug
 from app.schemas.post import PostListResponse, PostResponse, TagWithCountResponse
 from app.services.post_service import PostService
 

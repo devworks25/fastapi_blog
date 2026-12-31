@@ -7,7 +7,7 @@ from uuid import uuid4
 from fastapi.concurrency import run_in_threadpool
 from PIL import Image, ImageOps
 
-from app.exceptions import InvalidInputError, ServiceUnavailableError
+from app.core.exceptions import InvalidInputError, ServiceUnavailableError
 from app.schemas.post import ImageResponse
 
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024

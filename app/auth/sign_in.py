@@ -17,14 +17,14 @@ from app.auth.okta_client import (
     hashCodeVerifier,
 )
 from app.auth.okta_logins import OktaLogin
-from app.config import getSettings
-from app.core.security import VerifiedPerson, verifyAccessToken, verifyIdToken
-from app.database import openRedis
-from app.exceptions import (
+from app.core.config import getSettings
+from app.core.database import openRedis
+from app.core.exceptions import (
     LoginFailedError,
     NotAuthenticatedError,
     ServiceUnavailableError,
 )
+from app.core.security import VerifiedPerson, verifyAccessToken, verifyIdToken
 from app.schemas.account import SignInResponse, SignUpFormResponse
 from app.services.account_service import AccountService
 

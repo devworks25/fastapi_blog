@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from app.config import PROJECT_ROOT
+from app.core.config import PROJECT_ROOT
 
 CAMEL_CASE = re.compile(r"[a-z][a-zA-Z0-9]*")
 # Python itself fixes the name of the method that sets up a new object.

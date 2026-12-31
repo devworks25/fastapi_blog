@@ -3,7 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.v1 import admin, comments, my_posts, posts, users
-from app.config import getSettings
+from app.core.config import getSettings
 
 router = APIRouter(prefix="/api/v1")
 router.include_router(posts.router)

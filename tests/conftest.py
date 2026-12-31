@@ -34,9 +34,9 @@ from sqlalchemy.ext.asyncio import AsyncSession  # noqa: E402
 
 from app.auth import okta_client, sign_in  # noqa: E402
 from app.auth.okta_logins import loadAdminLogin, loadAgentLogin, loadUserLogin  # noqa: E402
-from app.config import PROJECT_ROOT, getSettings  # noqa: E402
 from app.core import security  # noqa: E402
-from app.database import openRedis, sessionManager  # noqa: E402
+from app.core.config import PROJECT_ROOT, getSettings  # noqa: E402
+from app.core.database import openRedis, sessionManager  # noqa: E402
 from app.main import app, lifespan  # noqa: E402
 from tests.fake_okta import FakeOkta  # noqa: E402
 

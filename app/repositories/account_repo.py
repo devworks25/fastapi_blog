@@ -4,8 +4,8 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.repository import BaseRepository
 from app.models import Account
-from app.repositories.base import BaseRepository
 
 
 class AccountRepository(BaseRepository[Account]):

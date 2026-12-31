@@ -4,7 +4,7 @@ import pytest
 from httpx import AsyncClient
 from pydantic import SecretStr
 
-from app.config import getSettings
+from app.core.config import getSettings
 from tests.fake_okta import FakeOkta
 
 ADDRESS = "/auth/user/signup"

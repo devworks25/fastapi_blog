@@ -5,7 +5,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine
 
-from app.config import getSettings
+from app.core.config import getSettings
 from app.models import Base
 
 if context.config.config_file_name and context.config.attributes.get("configureLogging", True):

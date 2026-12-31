@@ -4,6 +4,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, UploadFile, status
 
+from app.core.schemas import (
+    DatabaseId,
+    ErrorResponse,
+    PageNumber,
+    PageSize,
+    SearchText,
+)
 from app.dependencies import (
     getCommentService,
     getImageService,
@@ -13,13 +20,6 @@ from app.dependencies import (
 from app.models import Account, PostStatus
 from app.schemas.account import ProfileResponse
 from app.schemas.comment import AdminCommentResponse, CommentListResponse
-from app.schemas.common import (
-    DatabaseId,
-    ErrorResponse,
-    PageNumber,
-    PageSize,
-    SearchText,
-)
 from app.schemas.post import (
     ImageResponse,
     NewPostInput,

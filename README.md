@@ -30,16 +30,12 @@ Reading works right away. Signing in needs Okta. The [Okta guide](doc/okta-setup
 ```text
 app/
   main.py            Puts the application together. Start reading here.
-  config.py          Settings from the .env file
-  database.py        Session manager for PostgreSQL, and Redis
-  dependencies.py    Prepares the session, the caller and the services
-  exceptions.py      Errors and the JSON format they all share
-  middleware.py      Request log, security headers and access for a frontend
+  dependencies.py    Prepares the caller and the services
+  core/              Shared code: settings, database, errors, token checks and the log
   api/
     router.py        Collects all endpoints
     v1/              Endpoints: auth, posts, comments, users, admin, chat
   auth/              The Okta logins
-  core/              Token checks (security.py) and the log (logging.py)
   models/            Database tables
   schemas/           JSON formats
   services/          The rules of the blog, one class per subject

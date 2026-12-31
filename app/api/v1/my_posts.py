@@ -2,9 +2,9 @@
 
 from fastapi import APIRouter, Depends, status
 
+from app.core.schemas import DatabaseId, ErrorResponse, PageNumber, PageSize
 from app.dependencies import getPostService, requireUser
 from app.models import Account
-from app.schemas.common import DatabaseId, ErrorResponse, PageNumber, PageSize
 from app.schemas.post import PostInput, PostListResponse, PostResponse
 from app.services.post_service import PostService
 

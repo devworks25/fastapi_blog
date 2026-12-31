@@ -8,7 +8,7 @@ from sqlalchemy import Select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.exceptions import ConflictError, InvalidInputError, NotFoundError
+from app.core.exceptions import ConflictError, InvalidInputError, NotFoundError
 from app.models import Account, Post, PostStatus, Tag
 from app.repositories.post_repo import PostRepository
 from app.repositories.tag_repo import TagRepository

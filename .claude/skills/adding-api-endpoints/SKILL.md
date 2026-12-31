@@ -20,7 +20,7 @@ Follow the rules in the `following-backend-rules` skill.
    | `requireAdmin` | Post moderators. `admin.py` already uses it for all its endpoints |
    | `requireAccount` | Everyone who is signed in, with any login |
 
-5. Raise errors from `app/exceptions.py`, never `HTTPException` in a service.
+5. Raise errors from `app/core/exceptions.py`, never `HTTPException` in a service.
 6. Add a test in `tests/`. The fixtures `client`, `userHeaders`, `agentHeaders`, `adminHeaders` and `createPost` are in `tests/conftest.py`. Also test that people without the right login are refused.
 7. Run the tests, see the `running-and-testing-backend` skill.
 

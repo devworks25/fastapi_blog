@@ -30,11 +30,11 @@ A request passes through these folders in `app/`, in this order:
 | `repositories/` | Database queries, one class per table |
 | `models/` | Database tables |
 
-Around them are `schemas/` (JSON formats), `auth/` and `core/` (Okta logins and token checks), `dependencies.py` (the caller and the services) and `exceptions.py` (errors).
+Around them are `schemas/` (JSON formats), `auth/` (Okta logins), `dependencies.py` (the caller and the services) and `core/` (settings, database, errors, token checks and what all subjects share).
 
 ## Add a setting
 
-1. Add a field to `Settings` in `app/config.py`, without a default if the blog can't work without it.
+1. Add a field to `Settings` in `app/core/config.py`, without a default if the blog can't work without it.
 2. Add it to `.env`, and with a comment to `.env.example`, which the tests read. Never commit `.env`.
 3. Pass it on under `environment` of the `fastapi` service in `docker-compose.yml`, as `${NAME:?}` if it is required.
 4. Explain it in the [setup guide](../../../doc/setup-guide.md#3-environment-variables).

@@ -10,7 +10,7 @@ import httpx
 import jwt
 
 from app.auth.okta_logins import OktaLogin
-from app.exceptions import LoginFailedError, ServiceUnavailableError
+from app.core.exceptions import LoginFailedError, ServiceUnavailableError
 
 logger = logging.getLogger(__name__)
 

@@ -4,7 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-from app.schemas.common import DatabaseResponse
+from app.core.schemas import DatabaseResponse
 
 
 class ProfileResponse(DatabaseResponse):

@@ -2,7 +2,7 @@
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.exceptions import NotAllowedError, NotFoundError
+from app.core.exceptions import NotAllowedError, NotFoundError
 from app.models import Account, AccountRole, Comment
 from app.repositories.comment_repo import CommentRepository
 from app.schemas.comment import (

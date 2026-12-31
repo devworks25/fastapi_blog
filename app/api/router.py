@@ -5,8 +5,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.v1 import auth
 from app.api.v1 import router as version1
-from app.database import checkDatabase, checkRedis
-from app.dependencies import DatabaseSession
+from app.core.database import DatabaseSession, checkDatabase, checkRedis
 
 router = APIRouter()
 router.include_router(version1.router)

@@ -11,7 +11,7 @@ from langchain_core.documents import Document
 from langchain_openai import OpenAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-from app.config import getSettings
+from app.core.config import getSettings
 
 DATA_ROOT = Path(__file__).resolve().parents[1] / "data"
 DEFAULT_COLLECTION = "faq_documents"

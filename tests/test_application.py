@@ -9,9 +9,9 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
 from app.api.router import reportHealth
+from app.core.exceptions import registerExceptionHandlers
 from app.core.logging import JsonFormatter
-from app.exceptions import registerExceptionHandlers
-from app.middleware import addMiddleware
+from app.core.middleware import addMiddleware
 from tests.conftest import openTestClient
 
 
@@ -120,8 +120,8 @@ async def testUnexpectedErrorsHideTheirCause() -> None:
 
 async def testRequestsAreLoggedWithoutSecrets(client: AsyncClient, caplog: pytest.LogCaptureFixture) -> None:
     """The log shows the path and the result, but not the values after the question mark."""
-    with caplog.at_level(logging.INFO, logger="app.middleware"):
+    with caplog.at_level(logging.INFO, logger="app.core.middleware"):
         await client.get("/auth/user/callback", params={"code": "one-time-code"})
-    messages = [record.getMessage() for record in caplog.records if record.name == "app.middleware"]
+    messages = [record.getMessage() for record in caplog.records if record.name == "app.core.middleware"]
     assert len(messages) == 1
     assert messages[0].startswith("GET /auth/user/callback answered 400 in ")

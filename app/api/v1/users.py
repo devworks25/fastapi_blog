@@ -4,10 +4,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, UploadFile, status
 
+from app.core.schemas import ErrorResponse
 from app.dependencies import getImageService, requireUser
 from app.models import Account
 from app.schemas.account import ProfileResponse
-from app.schemas.common import ErrorResponse
 from app.schemas.post import ImageResponse
 from app.services.image_service import MAX_UPLOAD_BYTES, ImageService
 

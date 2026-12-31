@@ -3,9 +3,9 @@
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import getSettings
-from app.database import DatabaseSessionManager
-from app.exceptions import ConflictError
+from app.core.config import getSettings
+from app.core.database import DatabaseSessionManager
+from app.core.exceptions import ConflictError
 from app.models import Account
 from app.repositories.account_repo import AccountRepository
 from app.repositories.tag_repo import TagRepository

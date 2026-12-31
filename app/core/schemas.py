@@ -1,4 +1,4 @@
-"""Formats and checks that several endpoints share."""
+"""Formats and checks that several subjects share."""
 
 from typing import Annotated
 

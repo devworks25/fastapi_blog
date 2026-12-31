@@ -9,7 +9,7 @@ import jwt
 
 from app.auth.okta_client import OktaClient
 from app.auth.okta_logins import ROLE_SCOPES, OktaLogin
-from app.exceptions import (
+from app.core.exceptions import (
     NotAllowedError,
     NotAuthenticatedError,
     ServiceUnavailableError,

@@ -9,7 +9,7 @@ from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import getSettings
+from app.core.config import getSettings
 from app.models import Post
 from app.repositories.post_repo import PostRepository
 from app.services.faq_service import openStore, searchStore, splitDocuments

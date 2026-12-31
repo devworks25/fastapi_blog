@@ -3,11 +3,13 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import lru_cache
+from typing import Annotated
 
 import redis.asyncio as redis
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
+from fastapi import Depends
 from sqlalchemy import Connection
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import (
@@ -17,7 +19,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from app.config import PROJECT_ROOT, Settings, getSettings
+from app.core.config import PROJECT_ROOT, Settings, getSettings
 
 
 class DatabaseSessionManager:
@@ -82,6 +84,11 @@ async def getDatabaseSession() -> AsyncIterator[AsyncSession]:
     """
     async with sessionManager.session() as session:
         yield session
+
+
+# scope="function" saves the changes before the answer is sent. A caller therefore
+# never gets a success message for something that couldn't be saved.
+DatabaseSession = Annotated[AsyncSession, Depends(getDatabaseSession, scope="function")]
 
 
 # lru_cache remembers the result, so there is only one Redis client.

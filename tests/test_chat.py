@@ -18,8 +18,8 @@ from langchain_core.messages import AIMessage, ToolMessage  # noqa: E402
 from app.api.v1 import admin, chat, my_posts  # noqa: E402
 from app.auth import sign_in  # noqa: E402
 from app.auth.okta_logins import loadUserLogin  # noqa: E402
-from app.config import getSettings  # noqa: E402
-from app.exceptions import TooManyRequestsError, registerExceptionHandlers  # noqa: E402
+from app.core.config import getSettings  # noqa: E402
+from app.core.exceptions import TooManyRequestsError, registerExceptionHandlers  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Post  # noqa: E402
 from app.services import (  # noqa: E402

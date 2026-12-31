@@ -5,7 +5,7 @@ from typing import Any
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Base
+from app.core.models import Base
 
 
 # "Model" stands for any model class, so one class works for posts, comments, tags and accounts.

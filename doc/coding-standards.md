@@ -59,7 +59,7 @@ It differs from the guide on purpose in these points:
 | snake_case function names | camelCase | Project rule |
 | `/docs` in debug mode | Always off | There is no user interface |
 | Own passwords and tokens | Two Okta logins in `app/auth` | Project rule |
-| Services raise `HTTPException` | Services raise the errors in `app/exceptions.py` | Services then know nothing about HTTP |
+| Services raise `HTTPException` | Services raise the errors in `app/core/exceptions.py` | Services then know nothing about HTTP |
 | `asyncpg` | `psycopg`, also async | The app and Alembic share one driver |
 | Tests use SQLite | Tests use PostgreSQL | The app uses PostgreSQL features |
 | Four server processes | One | Enough for a blog, and it keeps database connections low |
@@ -68,20 +68,20 @@ It differs from the guide on purpose in these points:
 
 | Place | May use | Holds |
 |---|---|---|
-| `dependencies.py` | `auth`, `core`, `services`, `models` | The session, the caller and the services |
+| `dependencies.py` | `auth`, `core`, `services`, `models` | The caller and the services |
 | `app/api` | `dependencies.py`, `auth`, `services`, `models`, `schemas` | Endpoints |
 | `app/auth` | `core`, `services`, `models`, `schemas` | The Okta logins |
-| `app/core` | `auth`, `models` | Token checks and the log |
+| `app/core` | `auth`, `models` | Settings, database, errors, token checks and other shared code |
 | `app/services` | `repositories`, `models`, `schemas` | Blog rules |
 | `app/repositories` | `models` | Database queries |
 | `app/schemas` | nothing else | JSON formats |
 | `app/models` | nothing else | Database tables |
 
-Every folder except `schemas` and `models` may also use `config.py`, `database.py` and `exceptions.py`. A new subject, such as categories, gets one file in each folder that it needs.
+Every folder may also use `app/core`. A new subject, such as categories, gets one file in each folder that it needs.
 
 ## Errors
 
-Expected problems raise an error from `app/exceptions.py`, which carries the HTTP status. The handlers in the same file give every error the same format:
+Expected problems raise an error from `app/core/exceptions.py`, which carries the HTTP status. The handlers in the same file give every error the same format:
 
 ```json
 {"error": {"message": "This post doesn't exist.", "code": "NOT_FOUND", "status": 404}}

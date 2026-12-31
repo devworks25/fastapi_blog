@@ -11,8 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.okta_logins import loadAdminLogin, loadAgentLogin, loadUserLogin
 from app.auth.sign_in import SignInService
+from app.core.exceptions import ServiceUnavailableError
 from app.core.security import verifyAccessToken
-from app.exceptions import ServiceUnavailableError
 from tests.fake_okta import FakeOkta
 
 
