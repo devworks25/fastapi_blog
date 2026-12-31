@@ -68,11 +68,12 @@ It differs from the guide on purpose in these points:
 
 | Place | May use | Holds |
 |---|---|---|
-| `dependencies.py` | `auth`, `core`, `services`, `models` | The caller and the services |
-| `app/api` | `dependencies.py`, `auth`, `services`, `models`, `schemas` | Endpoints |
-| `app/auth` | `core`, `services`, `models`, `schemas` | The Okta logins |
-| `app/core` | `auth`, `models` | Settings, database, errors, token checks and other shared code |
-| `app/services` | `repositories`, `models`, `schemas` | Blog rules |
+| `dependencies.py` | `services` | The services of posts, comments and images |
+| `app/api` | `dependencies.py`, `auth`, `account`, `services`, `models`, `schemas` | Endpoints |
+| `app/auth` | `account` | The Okta logins, token checks and the caller |
+| `app/account` | `auth` | The people who have signed in |
+| `app/core` | nothing else | Settings, database, errors and other shared code |
+| `app/services` | `account`, `repositories`, `models`, `schemas` | Blog rules |
 | `app/repositories` | `models` | Database queries |
 | `app/schemas` | nothing else | JSON formats |
 | `app/models` | nothing else | Database tables |

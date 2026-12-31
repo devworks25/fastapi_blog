@@ -1,20 +1,6 @@
-"""The JSON formats for accounts and sign-ins."""
-
-from datetime import datetime
+"""The JSON formats of the sign-ins."""
 
 from pydantic import BaseModel
-
-from app.core.schemas import DatabaseResponse
-
-
-class ProfileResponse(DatabaseResponse):
-    """The caller's own account."""
-
-    id: int
-    role: str
-    email: str
-    display_name: str
-    created_at: datetime
 
 
 class SignUpFormResponse(BaseModel):

@@ -7,14 +7,10 @@ from typing import Any
 
 import jwt
 
+from app.account.models import AccountRole
 from app.auth.okta_client import OktaClient
 from app.auth.okta_logins import ROLE_SCOPES, OktaLogin
-from app.core.exceptions import (
-    NotAllowedError,
-    NotAuthenticatedError,
-    ServiceUnavailableError,
-)
-from app.models import AccountRole
+from app.core.exceptions import NotAllowedError, NotAuthenticatedError, ServiceUnavailableError
 
 ALLOWED_CLOCK_DIFFERENCE_SECONDS = 60
 KEY_LIFETIME_SECONDS = 3600

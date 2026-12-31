@@ -2,15 +2,11 @@
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.account.models import Account, AccountRole
 from app.core.exceptions import NotAllowedError, NotFoundError
-from app.models import Account, AccountRole, Comment
+from app.models import Comment
 from app.repositories.comment_repo import CommentRepository
-from app.schemas.comment import (
-    AdminCommentResponse,
-    CommentInput,
-    CommentListResponse,
-    CommentResponse,
-)
+from app.schemas.comment import AdminCommentResponse, CommentInput, CommentListResponse, CommentResponse
 from app.services.post_service import PostService
 
 # With True, readers see a blog user's comment only after an administrator shows it.

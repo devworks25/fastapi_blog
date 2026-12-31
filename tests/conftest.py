@@ -32,9 +32,8 @@ from httpx import AsyncClient  # noqa: E402
 from sqlalchemy import Engine, NullPool, create_engine, text  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncSession  # noqa: E402
 
-from app.auth import okta_client, sign_in  # noqa: E402
+from app.auth import okta_client, service, token_check  # noqa: E402
 from app.auth.okta_logins import loadAdminLogin, loadAgentLogin, loadUserLogin  # noqa: E402
-from app.core import security  # noqa: E402
 from app.core.config import PROJECT_ROOT, getSettings  # noqa: E402
 from app.core.database import openRedis, sessionManager  # noqa: E402
 from app.main import app, lifespan  # noqa: E402
@@ -156,8 +155,8 @@ async def okta(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[FakeOkta]:
         return testStore
 
     monkeypatch.setattr(okta_client, "openHttpClient", openFakeClient)
-    monkeypatch.setattr(sign_in, "openRedis", openTestRedis)
-    monkeypatch.setattr(security, "signingKeyCache", security.SigningKeyCache())
+    monkeypatch.setattr(service, "openRedis", openTestRedis)
+    monkeypatch.setattr(token_check, "signingKeyCache", token_check.SigningKeyCache())
     yield fake
     await testStore.aclose()
 

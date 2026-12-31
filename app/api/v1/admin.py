@@ -4,29 +4,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, UploadFile, status
 
-from app.core.schemas import (
-    DatabaseId,
-    ErrorResponse,
-    PageNumber,
-    PageSize,
-    SearchText,
-)
-from app.dependencies import (
-    getCommentService,
-    getImageService,
-    getPostService,
-    requireAdmin,
-)
-from app.models import Account, PostStatus
-from app.schemas.account import ProfileResponse
+from app.account.models import Account
+from app.account.schemas import ProfileResponse
+from app.auth.dependencies import requireAdmin
+from app.core.schemas import DatabaseId, ErrorResponse, PageNumber, PageSize, SearchText
+from app.dependencies import getCommentService, getImageService, getPostService
+from app.models import PostStatus
 from app.schemas.comment import AdminCommentResponse, CommentListResponse
-from app.schemas.post import (
-    ImageResponse,
-    NewPostInput,
-    PostInput,
-    PostListResponse,
-    PostResponse,
-)
+from app.schemas.post import ImageResponse, NewPostInput, PostInput, PostListResponse, PostResponse
 from app.services.comment_service import CommentService
 from app.services.image_service import MAX_UPLOAD_BYTES, ImageService
 from app.services.post_service import PostService

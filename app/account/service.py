@@ -4,9 +4,9 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import VerifiedPerson
-from app.models import Account
-from app.repositories.account_repo import AccountRepository
+from app.account.models import Account
+from app.account.repository import AccountRepository
+from app.auth.token_check import VerifiedPerson
 
 LAST_SEEN_UPDATE_PAUSE = timedelta(minutes=5)
 

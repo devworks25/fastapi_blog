@@ -5,8 +5,8 @@ from datetime import datetime
 from sqlalchemy import Boolean, DateTime, ForeignKey, Text, false, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.account.models import Account
 from app.core.models import Base
-from app.models.account import Account
 from app.models.post import Post
 
 

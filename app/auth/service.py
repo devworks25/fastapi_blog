@@ -11,12 +11,15 @@ from fastapi import Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.account.service import AccountService
 from app.auth.okta_client import (
     OktaClient,
     OktaTokens,
     hashCodeVerifier,
 )
 from app.auth.okta_logins import OktaLogin
+from app.auth.schemas import SignInResponse, SignUpFormResponse
+from app.auth.token_check import VerifiedPerson, verifyAccessToken, verifyIdToken
 from app.core.config import getSettings
 from app.core.database import openRedis
 from app.core.exceptions import (
@@ -24,9 +27,6 @@ from app.core.exceptions import (
     NotAuthenticatedError,
     ServiceUnavailableError,
 )
-from app.core.security import VerifiedPerson, verifyAccessToken, verifyIdToken
-from app.schemas.account import SignInResponse, SignUpFormResponse
-from app.services.account_service import AccountService
 
 logger = logging.getLogger(__name__)
 

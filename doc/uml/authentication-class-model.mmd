@@ -13,7 +13,7 @@ classDiagram
         +startSignIn() RedirectResponse
         +finishSignIn(request, code, state, oktaError) JSONResponse
     }
-    class security {
+    class token_check {
         <<module>>
         +verifyAccessToken(oktaLogin, accessToken) VerifiedPerson
         +verifyIdToken(oktaLogin, idToken, expectedNonce) str
@@ -71,14 +71,14 @@ classDiagram
         +str name
         +str email
     }
-    dependencies ..> security : checks with
+    dependencies ..> token_check : checks with
     dependencies ..> SignInService : creates
-    SignInService ..> security : checks with
+    SignInService ..> token_check : checks with
     SignInService ..> OktaClient : calls
     SignInService ..> LoginAttempt : saves and takes
-    security ..> SigningKeyCache : gets keys from
-    security ..> VerifiedPerson : returns
-    security ..> OktaLogin : compares with
+    token_check ..> SigningKeyCache : gets keys from
+    token_check ..> VerifiedPerson : returns
+    token_check ..> OktaLogin : compares with
     SigningKeyCache ..> OktaClient : downloads with
     OktaClient ..> OktaTokens : returns
     OktaClient ..> OktaProfile : returns

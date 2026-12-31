@@ -3,8 +3,8 @@
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from app.api.v1 import auth
 from app.api.v1 import router as version1
+from app.auth import router as auth
 from app.core.database import DatabaseSession, checkDatabase, checkRedis
 
 router = APIRouter()

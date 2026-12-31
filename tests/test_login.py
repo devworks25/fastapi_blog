@@ -10,9 +10,9 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.okta_logins import loadAdminLogin, loadAgentLogin, loadUserLogin
-from app.auth.sign_in import SignInService
+from app.auth.service import SignInService
+from app.auth.token_check import verifyAccessToken
 from app.core.exceptions import ServiceUnavailableError
-from app.core.security import verifyAccessToken
 from tests.fake_okta import FakeOkta
 
 

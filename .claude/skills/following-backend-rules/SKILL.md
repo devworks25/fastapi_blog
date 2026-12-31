@@ -30,7 +30,7 @@ A request passes through these folders in `app/`, in this order:
 | `repositories/` | Database queries, one class per table |
 | `models/` | Database tables |
 
-Around them are `schemas/` (JSON formats), `auth/` (Okta logins), `dependencies.py` (the caller and the services) and `core/` (settings, database, errors, token checks and what all subjects share).
+Around them are `schemas/` (JSON formats), `auth/` (Okta logins, token checks and the caller), `account/` (people who signed in), `dependencies.py` (the services) and `core/` (settings, database, errors and what all subjects share).
 
 ## Add a setting
 

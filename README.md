@@ -30,12 +30,13 @@ Reading works right away. Signing in needs Okta. The [Okta guide](doc/okta-setup
 ```text
 app/
   main.py            Puts the application together. Start reading here.
-  dependencies.py    Prepares the caller and the services
-  core/              Shared code: settings, database, errors, token checks and the log
+  dependencies.py    Prepares the services of posts, comments and images
+  core/              Shared code: settings, database, errors and the log
   api/
     router.py        Collects all endpoints
-    v1/              Endpoints: auth, posts, comments, users, admin, chat
-  auth/              The Okta logins
+    v1/              Endpoints: posts, comments, users, admin, chat
+  auth/              The Okta logins, token checks and the caller of a request
+  account/           The people who have signed in
   models/            Database tables
   schemas/           JSON formats
   services/          The rules of the blog, one class per subject

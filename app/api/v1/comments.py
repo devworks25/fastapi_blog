@@ -2,9 +2,10 @@
 
 from fastapi import APIRouter, Depends, status
 
+from app.account.models import Account
+from app.auth.dependencies import requireAccount, requireUser
 from app.core.schemas import DatabaseId, ErrorResponse
-from app.dependencies import getCommentService, requireAccount, requireUser
-from app.models import Account
+from app.dependencies import getCommentService
 from app.schemas.comment import CommentInput, CommentResponse
 from app.services.comment_service import CommentService
 

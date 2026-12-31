@@ -3,9 +3,9 @@
 from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from app.auth.sign_in import SignInService
-from app.dependencies import getAdminSignInService, getAgentSignInService, getUserSignInService
-from app.schemas.account import SignInResponse, SignUpFormResponse
+from app.auth.dependencies import getAdminSignInService, getAgentSignInService, getUserSignInService
+from app.auth.schemas import SignInResponse, SignUpFormResponse
+from app.auth.service import SignInService
 
 router = APIRouter(prefix="/auth", tags=["Sign-in"])
 
