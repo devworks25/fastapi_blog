@@ -10,10 +10,12 @@ The [chat assistant guide](../../../doc/chat-assistant.md) explains every settin
 | Task | Where |
 |---|---|
 | Add or change a policy | A file in `app/data`, then restart the app |
-| How documents are read and searched | `app/services/faq_service.py` |
-| How published posts get into the index | `app/services/post_index_service.py` |
-| Conversations and the prompt | `app/services/chat_service.py` |
-| Limits without a login | `app/services/visitor_limit_service.py` and the `VISITOR_` settings |
+| How policy files are read | `app/rag/document_reader.py` |
+| How the policies get into the index | `app/rag/policy_index.py` |
+| How published posts get into the index | `app/rag/post_index.py` |
+| How texts are split and searched | `app/rag/vector_store.py` |
+| Conversations and the prompt | `app/chat/service.py` |
+| Limits without a login | `app/chat/visitor_limit.py` and the `VISITOR_` settings |
 
 Keep these as they are:
 

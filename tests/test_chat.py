@@ -17,16 +17,13 @@ from langchain_core.messages import AIMessage, ToolMessage  # noqa: E402
 
 from app.auth import service as sign_in  # noqa: E402
 from app.auth.okta_logins import loadUserLogin  # noqa: E402
+from app.chat import service as chat_service  # noqa: E402
+from app.chat import visitor_limit  # noqa: E402
 from app.core.config import getSettings  # noqa: E402
 from app.core.exceptions import TooManyRequestsError, registerExceptionHandlers  # noqa: E402
 from app.main import app, registerRouters  # noqa: E402
 from app.post.models import Post  # noqa: E402
-from app.services import (  # noqa: E402
-    chat_service,
-    faq_service,
-    post_index_service,
-    visitor_limit_service,
-)
+from app.rag import document_reader, policy_index, post_index, vector_store  # noqa: E402
 from tests.conftest import openTestClient  # noqa: E402
 from tests.fake_okta import FakeOkta  # noqa: E402
 
@@ -66,10 +63,11 @@ async def chatClient(
         A test client.
     """
     folder = tmp_path_factory.mktemp("chroma")
-    monkeypatch.setattr(faq_service, "CHROMA_DIR", folder)
-    monkeypatch.setattr(faq_service, "MANIFEST_PATH", folder / "index_manifest.json")
-    monkeypatch.setattr(faq_service, "MAX_DISTANCE", 1_000_000)
-    monkeypatch.setattr(faq_service, "DATA_DIR", faq_service.DATA_ROOT / "collections" / "return_test")
+    monkeypatch.setattr(vector_store, "CHROMA_DIR", folder)
+    monkeypatch.setattr(policy_index, "MANIFEST_PATH", folder / "index_manifest.json")
+    monkeypatch.setattr(vector_store, "MAX_DISTANCE", 1_000_000)
+    testPolicies = document_reader.DATA_ROOT / "collections" / "return_test"
+    monkeypatch.setattr(document_reader, "DATA_DIR", testPolicies)
     agent = EchoAgent()
 
     def createEmbeddings(model: str) -> DeterministicFakeEmbedding:
@@ -94,19 +92,19 @@ async def chatClient(
         """
         return agent
 
-    monkeypatch.setattr(faq_service, "OpenAIEmbeddings", createEmbeddings)
+    monkeypatch.setattr(vector_store, "OpenAIEmbeddings", createEmbeddings)
     monkeypatch.setattr(chat_service, "buildAgent", openAgent)
     # The tests count questions in their own Redis database, never in the blog's.
-    monkeypatch.setattr(visitor_limit_service, "openRedis", sign_in.openRedis)
-    faq_service.openVectorStore.cache_clear()
-    post_index_service.openPostStore.cache_clear()
+    monkeypatch.setattr(visitor_limit, "openRedis", sign_in.openRedis)
+    policy_index.openVectorStore.cache_clear()
+    post_index.openPostStore.cache_clear()
     application = FastAPI()
     registerExceptionHandlers(application)
     registerRouters(application, isChatEnabled=True)
     async with openTestClient(application) as client:
         yield client
-    faq_service.openVectorStore.cache_clear()
-    post_index_service.openPostStore.cache_clear()
+    policy_index.openVectorStore.cache_clear()
+    post_index.openPostStore.cache_clear()
 
 
 @pytest.fixture
@@ -131,7 +129,7 @@ def findPostTitles(
         """
         response = await chatClient.post("/api/v1/chat", json={"question": "Tea?"}, headers=userHeaders)
         assert response.status_code == 200, response.text
-        excerpts = post_index_service.findPostExcerpts("Tea?")
+        excerpts = post_index.findPostExcerpts("Tea?")
         return sorted(excerpt.metadata["title"] for excerpt in excerpts)
 
     return askForTitles
@@ -184,9 +182,9 @@ async def testVisitorsHaveLimits(
     assert statuses == [200, 200, 429]
 
     # The refused question didn't count for everyone, so one is left for other visitors.
-    await visitor_limit_service.VisitorLimitService("10.0.0.1").countQuestion("Tea?")
+    await visitor_limit.VisitorLimitService("10.0.0.1").countQuestion("Tea?")
     with pytest.raises(TooManyRequestsError, match="Today"):
-        await visitor_limit_service.VisitorLimitService("10.0.0.2").countQuestion("Tea?")
+        await visitor_limit.VisitorLimitService("10.0.0.2").countQuestion("Tea?")
     assert (await chatClient.post("/api/v1/chat", json=question, headers=userHeaders)).status_code == 200
 
 
@@ -243,8 +241,8 @@ async def testConversationsArePrivate(
 
 def testSamplePdfsAreReadable(monkeypatch: pytest.MonkeyPatch) -> None:
     """The default collection's PDF files can be split into pieces."""
-    monkeypatch.setattr(faq_service, "DATA_DIR", faq_service.DATA_ROOT)
-    names = {Path(chunk.metadata["source"]).name for chunk in faq_service.loadChunks()}
+    monkeypatch.setattr(document_reader, "DATA_DIR", document_reader.DATA_ROOT)
+    names = {Path(chunk.metadata["source"]).name for chunk in policy_index.loadChunks()}
     assert names == {"faq.pdf", "payment_policy.pdf", "shipping_policy.pdf"}
 
 
@@ -303,7 +301,7 @@ async def testOnlyChangedPostsAreEmbedded(
 ) -> None:
     """Each version is paid for once. A failure hides one post and is tried again."""
     embeddedTitles = []
-    originalAddPost = post_index_service.addPost
+    originalAddPost = post_index.addPost
 
     def addOrFail(post: Post) -> None:
         """Note the post, and fail the first time for the broken one.
@@ -319,7 +317,7 @@ async def testOnlyChangedPostsAreEmbedded(
             raise ConnectionError("OpenAI is away")
         originalAddPost(post)
 
-    monkeypatch.setattr(post_index_service, "addPost", addOrFail)
+    monkeypatch.setattr(post_index, "addPost", addOrFail)
     for title in ("Broken", "Fine"):
         body = {"title": title, "content": "Text", "publish": True}
         await chatClient.post("/api/v1/admin/posts", json=body, headers=adminHeaders)
@@ -370,9 +368,9 @@ async def testFileNamesStayInternal(chatClient: AsyncClient, monkeypatch: pytest
         """
         raise ValueError(f"{path} is broken")
 
-    monkeypatch.setattr(faq_service, "loadFile", fail)
-    faq_service.openVectorStore.cache_clear()
-    faq_service.MANIFEST_PATH.unlink()
+    monkeypatch.setattr(policy_index, "loadFile", fail)
+    policy_index.openVectorStore.cache_clear()
+    policy_index.MANIFEST_PATH.unlink()
     refusal = await chatClient.post("/api/v1/chat", json={"question": "Returns?"})
     assert refusal.status_code == 503
     assert "test_policy" not in refusal.text

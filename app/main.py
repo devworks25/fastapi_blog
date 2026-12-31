@@ -85,7 +85,7 @@ def registerRouters(app: FastAPI, isChatEnabled: bool) -> None:
 
     if isChatEnabled:
         # Imported here because the chat packages are only installed when needed.
-        from app.api.v1 import chat
+        from app.chat import router as chat
 
         app.include_router(chat.router, prefix=API_PREFIX)
 

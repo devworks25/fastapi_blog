@@ -41,14 +41,14 @@ The default collection, `faq_documents`, reads the files directly in `app/data`.
 The first question builds the index. To build it beforehand:
 
 ```bash
-docker compose exec fastapi python -m app.services.faq_service
+docker compose exec fastapi python -m app.rag.policy_index
 ```
 
 Restart the app after changing documents. Use a new collection when changing to an embedding model with a different vector size.
 
 ## Blog posts
 
-Before each answer, the assistant compares its index of the posts with the database (`app/services/post_index_service.py`):
+Before each answer, the assistant compares its index of the posts with the database (`app/rag/post_index.py`):
 
 - A new, changed or newly approved post is embedded. Unchanged posts are not embedded again.
 - A post that was deleted, unpublished or sent back for approval is removed.

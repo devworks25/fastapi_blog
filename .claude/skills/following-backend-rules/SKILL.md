@@ -21,7 +21,7 @@ The full version is in the [coding standards](../../../doc/coding-standards.md).
 
 ## Structure
 
-Every subject has its own folder in `app/`: `account`, `auth`, `comment`, `image` and `post`. A request passes through its files in this order:
+Every subject has its own folder in `app/`: `account`, `auth`, `chat`, `comment`, `image`, `post` and `rag`. A request passes through its files in this order:
 
 | File | Holds |
 |---|---|
@@ -30,7 +30,7 @@ Every subject has its own folder in `app/`: `account`, `auth`, `comment`, `image
 | `repository.py` | Database queries |
 | `models.py` | Database tables |
 
-`schemas.py` holds the JSON formats. `core/` holds what all subjects share: settings, database and errors. `main.py` connects the routers and protects everything below `/admin`. The chat assistant is still in `api/`, `schemas/` and `services/`.
+`schemas.py` holds the JSON formats. `core/` holds what all subjects share: settings, database and errors. `main.py` connects the routers and protects everything below `/admin`. `rag/` reads and searches the policies and posts, and `chat/` uses it for its conversations.
 
 ## Add a setting
 

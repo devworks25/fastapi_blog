@@ -15,11 +15,12 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
 
+from app.chat.schemas import ChatResponse
 from app.core.config import getSettings
 from app.core.exceptions import ServiceUnavailableError
-from app.schemas.chat import ChatResponse
-from app.services.faq_service import COLLECTION_NAME, findDocuments
-from app.services.post_index_service import findPostExcerpts
+from app.rag.document_reader import COLLECTION_NAME
+from app.rag.policy_index import findDocuments
+from app.rag.post_index import findPostExcerpts
 
 CONVERSATION_SECONDS = 30 * 60
 SYSTEM_PROMPT = """

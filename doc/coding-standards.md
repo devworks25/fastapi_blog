@@ -84,7 +84,8 @@ Each subject has one folder in `app`, with only the files it needs:
 | `image` | `auth`, `account` | Cover images |
 | `post` | `auth`, `account` | Posts and tags |
 | `comment` | `auth`, `account`, `post` | Comments |
-| `services`, `schemas`, `api` | `auth`, `account`, `post` | The optional chat assistant |
+| `rag` | `post` | Reads the policies and posts, and finds the parts that answer a question |
+| `chat` | `auth`, `account`, `rag` | The optional chat assistant: conversations and visitor limits |
 
 Every folder may also use `core`. `main.py` connects the routers of all subjects. It also puts the check for administrators in front of every admin endpoint.
 

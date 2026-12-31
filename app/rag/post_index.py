@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import getSettings
 from app.post.models import Post
 from app.post.repository import PostRepository
-from app.services.faq_service import openStore, searchStore, splitDocuments
+from app.rag.vector_store import openStore, searchStore, splitDocuments
 
 POST_COLLECTION = "blog_posts"
 # Only one request at a time compares the index with the database.

@@ -36,8 +36,9 @@ app/
   post/              Posts and their tags
   comment/           Comments
   image/             Cover images
-  api/ schemas/ services/   The optional chat assistant
-  data/              The policies that the assistant reads
+  rag/               Reads the policies and posts, and finds the parts that answer a question
+  chat/              The optional chat assistant: conversations and visitor limits
+  data/              The policies that rag/ reads
 migrations/          Changes to the database tables
 tests/               Automated tests
 doc/                 Guides and diagrams

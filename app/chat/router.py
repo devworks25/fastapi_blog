@@ -8,13 +8,13 @@ from fastapi.concurrency import run_in_threadpool
 
 from app.account.models import Account
 from app.auth.dependencies import findUser
+from app.chat.schemas import ChatEnd, ChatRequest, ChatResponse
+from app.chat.service import ChatService
+from app.chat.visitor_limit import VisitorLimitService
 from app.core.database import DatabaseSession
 from app.core.exceptions import AppException, ServiceUnavailableError
-from app.schemas.chat import ChatEnd, ChatRequest, ChatResponse
-from app.services.chat_service import ChatService
-from app.services.faq_service import NoFaqDataError
-from app.services.post_index_service import PostIndexService
-from app.services.visitor_limit_service import VisitorLimitService
+from app.rag.document_reader import NoFaqDataError
+from app.rag.post_index import PostIndexService
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/chat", tags=["Chat"])
