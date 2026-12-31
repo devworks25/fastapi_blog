@@ -29,27 +29,30 @@ Follow [Okta setup, step by step](okta-setup.md). You need one Okta account with
 
 ## 3. Environment variables
 
-"Required" means the containers don't start properly without it. Docker Compose reads all of them from `.env`.
+Docker Compose reads all of them from `.env`. "Required" means that the blog doesn't start without it, and the message names the missing one. `.env.example` has a value that works on your computer for each required setting, except the passwords.
 
 ### Blog
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `APP_NAME` | Required | Start of every container name |
-| `BLOG_NAME` | FastAPI Blog | Name in the API description |
-| `BASE_URL` | `http://localhost:8000` | Public address. Okta redirects are built from it, and `https://` limits the sign-in cookie to HTTPS. |
+| `BLOG_NAME` | Required | Name in the API description |
+| `BASE_URL` | Required | Public address. Okta redirects are built from it, and `https://` limits the sign-in cookie to HTTPS. |
 | `ALLOWED_ORIGINS` | Empty | Websites that may call the API from a browser, written as a list: `["http://localhost:3000"]` |
+| `PUBLISH_HOST` | Required | Who can reach the containers. `127.0.0.1` means only this computer. |
+| `LISTEN_HOST` | Required | Where the API listens inside its container. Docker needs `0.0.0.0`. |
+| `API_PORT` | Required | Port of the API |
 
 ### Okta
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `OKTA_ISSUER` | Empty | Issuer address of the authorization server |
-| `OKTA_AUDIENCE` | `api://blog` | Audience of the authorization server |
+| `OKTA_AUDIENCE` | Required | Audience of the authorization server |
 | `OKTA_CLIENT_ID` | Empty | Client ID of the application |
 | `OKTA_CLIENT_SECRET` | Empty | Client secret of the application |
-| `OKTA_ADMIN_GROUP` | `blog-admins` | Group that every administrator must be in |
-| `OKTA_AGENT_GROUP` | `blog-agents` | Group that every agent must be in |
+| `OKTA_ADMIN_GROUP` | Required | Group that every administrator must be in |
+| `OKTA_AGENT_GROUP` | Required | Group that every agent must be in |
 
 New people sign up in Okta's form, see [step 8 of the Okta guide](okta-setup.md#step-8-let-new-people-sign-up).
 
@@ -62,7 +65,8 @@ While `OKTA_ISSUER` or `OKTA_CLIENT_ID` is empty, signing in is switched off, an
 | `POSTGRES_VERSION` | Required | Image, such as `postgres:17`. Keep your current major version for an existing database. |
 | `POSTGRES_HOST` | Required | Name of the database container on the Docker network |
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Required | Database name and login |
-| `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | `20`, `10` | Database connections that stay open, and extra ones for busy moments |
+| `DB_PORT`, `REDIS_PORT`, `PGADMIN_PORT` | Required | Ports of PostgreSQL, Redis and pgAdmin on this computer |
+| `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | Required | Database connections that stay open, and extra ones for busy moments |
 | `REDIS_VERSION` | Required | Image, 6.2 or newer, such as `redis:7` |
 | `REDIS_HOST` | Required | Name of the Redis container on the Docker network |
 | `REDIS_PASSWORD` | Required | Redis password |
@@ -75,9 +79,9 @@ Docker Compose sets these itself. They matter only when you run the app directly
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DB_HOST`, `DB_PORT` | `127.0.0.1`, `5432` | Database address |
-| `DB_NAME`, `DB_USER`, `DB_PASSWORD` | `fastapi_blog`, `fastapi_user`, empty | Database name and login |
-| `REDIS_HOST`, `REDIS_PORT` | `localhost`, `6379` | Redis address |
+| `DB_HOST` | Required | Database address. The port is `DB_PORT` from above. |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Required, required, empty | Database name and login |
+| `REDIS_HOST` | Required | Redis address, `localhost` without Docker |
 | `REDIS_URL` | Empty | Complete Redis address, used instead of the separate values |
 | `MEDIA_ROOT` | `media` in the project | Folder for uploaded images |
 

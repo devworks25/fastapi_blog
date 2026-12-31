@@ -40,9 +40,11 @@ Set `RAG_COLLECTION=return_test` and ask "What is the fictional company return p
 
 Sources are the documents that matched in this turn. They don't prove which passage the model relied on.
 
+These settings are in `.env`. The ones marked as required have a value in `.env.example`.
+
 | Setting | Default | Meaning |
 |---|---|---|
-| `RAG_MAX_DISTANCE` | 1.5 | Largest allowed distance between question and text, from 0 to 4. Lower values reject more. |
+| `RAG_MAX_DISTANCE` | Required | Largest allowed distance between question and text, from 0 to 4. Lower values reject more. |
 | `RAG_DEBUG` | false | Logs file names, chunk IDs, distances and decisions. Leave it off when file names are sensitive. |
-| `OPENAI_CHAT_MODEL` | gpt-4o-mini | The model that writes answers. |
-| `OPENAI_EMBEDDING_MODEL` | text-embedding-3-small | The model that builds the index. |
+| `OPENAI_CHAT_MODEL` | Required | The model that writes answers. |
+| `OPENAI_EMBEDDING_MODEL` | Required | The model that builds the index. |

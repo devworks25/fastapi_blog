@@ -3,8 +3,6 @@
 import hashlib
 import json
 import logging
-import os
-import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -13,11 +11,11 @@ from langchain_core.documents import Document
 from langchain_openai import OpenAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
+from app.config import getSettings
+
 DATA_ROOT = Path(__file__).resolve().parents[1] / "data"
 DEFAULT_COLLECTION = "faq_documents"
-COLLECTION_NAME = os.getenv("RAG_COLLECTION") or DEFAULT_COLLECTION
-if not re.fullmatch(r"[a-z][a-z0-9_-]{1,61}[a-z0-9]", COLLECTION_NAME):
-    raise ValueError("Invalid RAG_COLLECTION. Use 3-63 lowercase letters, digits, hyphens or underscores.")
+COLLECTION_NAME = getSettings().rag_collection
 DATA_DIR = DATA_ROOT if COLLECTION_NAME == DEFAULT_COLLECTION else DATA_ROOT / "collections" / COLLECTION_NAME
 CHUNK_SIZE = 1000
 CHUNK_OVERLAP = 150
@@ -25,10 +23,8 @@ TEXT_EXTENSIONS = {".html", ".json", ".log", ".md", ".rst", ".txt"}
 SUPPORTED_EXTENSIONS = TEXT_EXTENSIONS | {".csv", ".docx", ".pdf", ".pptx", ".xls", ".xlsx"}
 CHROMA_DIR = DATA_DIR / "chroma_db"
 MANIFEST_PATH = CHROMA_DIR / "index_manifest.json"
-MAX_DISTANCE = float(os.getenv("RAG_MAX_DISTANCE") or "1.5")
-if not 0 <= MAX_DISTANCE <= 4:
-    raise ValueError("RAG_MAX_DISTANCE must be between 0 and 4 for normalized embeddings")
-isDebugging = os.getenv("RAG_DEBUG", "false").lower() in {"1", "true", "yes"}
+MAX_DISTANCE = getSettings().rag_max_distance
+isDebugging = getSettings().rag_debug
 logger = logging.getLogger("uvicorn.error.rag")
 
 
@@ -250,7 +246,7 @@ def openVectorStore() -> Chroma:
     Raises:
         NoFaqDataError: If the collection has no readable documents.
     """
-    embeddingModel = os.getenv("OPENAI_EMBEDDING_MODEL") or "text-embedding-3-small"
+    embeddingModel = getSettings().openai_embedding_model
     CHROMA_DIR.mkdir(parents=True, exist_ok=True)
     store = Chroma(
         collection_name=COLLECTION_NAME,

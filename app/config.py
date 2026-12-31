@@ -11,38 +11,53 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 class Settings(BaseSettings):
-    """Every value the application reads from its environment."""
+    """Every value the application reads from its environment.
 
-    model_config = SettingsConfigDict(env_file=".env", env_ignore_empty=True, extra="ignore")
+    A value without a default here must be set in .env. See .env.example.
+    """
 
-    blog_name: str = "FastAPI Blog"
-    base_url: str = "http://localhost:8000"
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_ignore_empty=True,
+        extra="ignore",
+        # An error names the missing setting, but never shows passwords.
+        hide_input_in_errors=True,
+    )
+
+    blog_name: str
+    base_url: str
     # Websites that may call the API from a browser, such as the React app.
     allowed_origins: list[str] = []
     media_root: Path = PROJECT_ROOT / "media"
 
-    db_host: str = "127.0.0.1"
-    db_port: int = 5432
-    db_name: str = "fastapi_blog"
-    db_user: str = "fastapi_user"
+    db_host: str
+    db_port: int
+    db_name: str
+    db_user: str
     db_password: SecretStr = SecretStr("")
-    db_pool_size: int = Field(default=20, ge=1)
-    db_max_overflow: int = Field(default=10, ge=0)
+    db_pool_size: int = Field(ge=1)
+    db_max_overflow: int = Field(ge=0)
 
     redis_url: SecretStr | None = None
-    redis_host: str = "localhost"
-    redis_port: int = 6379
+    redis_host: str
+    redis_port: int
     redis_password: SecretStr = SecretStr("")
 
     # One Okta application and one authorization server serve all logins.
     okta_issuer: str = ""
-    okta_audience: str = "api://blog"
+    okta_audience: str
     okta_client_id: str = ""
     okta_client_secret: SecretStr = SecretStr("")
-    okta_admin_group: str = Field(default="blog-admins", min_length=1)
-    okta_agent_group: str = Field(default="blog-agents", min_length=1)
+    okta_admin_group: str
+    okta_agent_group: str
 
+    # The optional chat assistant. See doc/chat-assistant.md.
     chat_enabled: bool = False
+    openai_chat_model: str
+    openai_embedding_model: str
+    rag_collection: str = Field(pattern=r"^[a-z][a-z0-9_-]{1,61}[a-z0-9]$")
+    rag_max_distance: float = Field(ge=0, le=4)
+    rag_debug: bool = False
 
     @model_validator(mode="after")
     def tidyAddresses(self) -> "Settings":

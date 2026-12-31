@@ -99,7 +99,7 @@ def buildAgent() -> Any:
     for name in ("OPENAI_API_KEY", "TAVILY_API_KEY"):
         if not os.getenv(name):
             raise ServiceUnavailableError("The chat assistant isn't configured. Its API keys are missing.")
-    model = ChatOpenAI(model=os.getenv("OPENAI_CHAT_MODEL") or "gpt-4o-mini", temperature=0)
+    model = ChatOpenAI(model=getSettings().openai_chat_model, temperature=0)
     tools = [searchFaq, TavilySearch(max_results=5, topic="general")]
     return createAgent(model=model, tools=tools, system_prompt=SYSTEM_PROMPT)
 
