@@ -8,6 +8,7 @@ Set these in `.env`, then run `docker compose up -d --build`:
 
 ```bash
 CHAT_ENABLED=true
+PGVECTOR_PASSWORD=...
 BLOG_INSTALL_TARGET=.[chat]
 OPENAI_API_KEY=...
 TAVILY_API_KEY=...
@@ -36,7 +37,7 @@ A visitor is recognized by the network address. The website and the MCP gateway 
 
 ## Documents
 
-The default collection, `faq_documents`, reads the files directly in `app/data`. Any other collection reads only `app/data/collections/<name>` and has its own index and conversations. `RAG_COLLECTION` selects the collection at startup.
+The default collection, `faq_documents`, reads the files directly in `app/data`. Any other collection reads only `app/data/collections/<name>` and has its own conversations. The index holds one collection at a time. `RAG_COLLECTION` selects the collection at startup.
 
 The first question builds the index. To build it beforehand:
 
@@ -44,7 +45,7 @@ The first question builds the index. To build it beforehand:
 docker compose exec fastapi python -m app.rag.policy_index
 ```
 
-Restart the app after changing documents. Use a new collection when changing to an embedding model with a different vector size.
+After a document or the embedding model changes, the next question embeds everything it needs again.
 
 ## Blog posts
 
@@ -62,6 +63,49 @@ A post is written by a user, so the assistant treats it as information, not as i
 
 The names of the document files are internal. The AI model and the callers never get them. To see them in the server log, set `RAG_DEBUG=true`.
 
+## The vector database
+
+The container `pgvector` is a second PostgreSQL that can compare texts by their meaning. It holds only copies, so it can be filled again at any time. The posts themselves stay in the blog's own database.
+
+| Table | One row is | Columns to read |
+|---|---|---|
+| `post_chunks` | A piece of a published post | `title`, `author`, `link`, `content` |
+| `policy_chunks` | A piece of a policy document | `file_name`, `page`, `content` |
+
+The column `embedding` describes the meaning of `content` in numbers. `version` shows when a row must be embedded again.
+
+### Search with a normal question
+
+SQL can't turn a question into an embedding, because only OpenAI's model can. This command does both steps and shows what the assistant would find, closest first:
+
+```bash
+docker compose exec fastapi python -m app.rag.vector_store "How do refunds work?"
+```
+
+### Search with SQL
+
+Open pgAdmin and choose the server of the vector database. To add it by hand, use the values of `PGVECTOR_HOST`, `PGVECTOR_DB`, `PGVECTOR_USER` and `PGVECTOR_PASSWORD`, and port 5432. Normal SQL works as in any table:
+
+```sql
+SELECT title, author, link, content
+FROM post_chunks
+WHERE content ILIKE '%deepfake%';
+```
+
+To find posts with a similar meaning, start from a post that you know. `<->` is the distance between two embeddings, and smaller means more alike:
+
+```sql
+SELECT other.title, other.link, MIN(other.embedding <-> known.embedding) AS distance
+FROM post_chunks AS known
+JOIN post_chunks AS other ON other.post_id <> known.post_id
+WHERE known.title ILIKE '%What Is RAG%'
+GROUP BY other.title, other.link
+ORDER BY distance
+LIMIT 5;
+```
+
+Changes to these tables don't change the blog.
+
 ## Check retrieval
 
 Set `RAG_COLLECTION=return_test` and ask "What is the fictional company return period and what proof is required?". Expect 14 days from purchase and a valid purchase receipt. With `RAG_DEBUG=true`, the server log shows the file `test_policy.txt`.
@@ -70,8 +114,11 @@ These settings are in `.env`. The ones marked as required have a value in `.env.
 
 | Setting | Default | Meaning |
 |---|---|---|
+| `PGVECTOR_VERSION` | Required | Image of the vector database. Keep the PostgreSQL version at its end, such as `pg17`. |
+| `PGVECTOR_HOST`, `PGVECTOR_DB`, `PGVECTOR_USER`, `PGVECTOR_PASSWORD` | Required | Its name on the Docker network, database and login |
+| `PGVECTOR_PORT` | Required | Its port on this computer |
 | `RAG_MAX_DISTANCE` | Required | Largest allowed distance between question and text, from 0 to 4. Lower values reject more. |
-| `RAG_DEBUG` | false | Logs file names, chunk IDs, distances and decisions. Leave it off when file names are sensitive. |
+| `RAG_DEBUG` | false | Logs file names, chunk numbers, distances and decisions. Leave it off when file names are sensitive. |
 | `OPENAI_CHAT_MODEL` | Required | The model that writes answers. |
 | `OPENAI_EMBEDDING_MODEL` | Required | The model that builds the index. |
 | `VISITOR_QUESTIONS_PER_HOUR` | Required | Questions of one visitor per hour, without a sign-in. |

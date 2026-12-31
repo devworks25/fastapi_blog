@@ -63,8 +63,7 @@ def describePost(document: Document) -> dict[str, str]:
     Returns:
         The post's title and web address.
     """
-    address = f"{getSettings().website_url}/posts/{document.metadata['slug']}"
-    return {"title": document.metadata["title"], "url": address}
+    return {"title": document.metadata["title"], "url": document.metadata["link"]}
 
 
 @tool(response_format="content_and_artifact")

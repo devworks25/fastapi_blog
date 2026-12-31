@@ -25,6 +25,30 @@ services:
         aliases:
           - ${POSTGRES_HOST:?}
 
+  # The vector database of the chat assistant, separate from the blog's own database.
+  pgvector:
+    image: ${PGVECTOR_VERSION:?}
+    container_name: ${APP_NAME:?}-pgvector
+    hostname: ${PGVECTOR_HOST:?}
+    environment:
+      POSTGRES_DB: ${PGVECTOR_DB:?}
+      POSTGRES_USER: ${PGVECTOR_USER:?}
+      POSTGRES_PASSWORD: ${PGVECTOR_PASSWORD:?}
+    ports:
+      - "${PUBLISH_HOST:?}:${PGVECTOR_PORT:?}:5432"
+    volumes:
+      - pgvector:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PGVECTOR_USER:?} -d ${PGVECTOR_DB:?}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      data-network:
+        aliases:
+          - ${PGVECTOR_HOST:?}
+
   pgadmin:
     image: ${PGADMIN_VERSION:?}
     container_name: ${APP_NAME:?}-pgadmin
@@ -88,6 +112,11 @@ services:
       OPENAI_CHAT_MODEL: ${OPENAI_CHAT_MODEL:?}
       OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:?}
       TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      PGVECTOR_HOST: ${PGVECTOR_HOST:?}
+      PGVECTOR_PORT: 5432
+      PGVECTOR_DB: ${PGVECTOR_DB:?}
+      PGVECTOR_USER: ${PGVECTOR_USER:?}
+      PGVECTOR_PASSWORD: ${PGVECTOR_PASSWORD:?}
       RAG_COLLECTION: ${RAG_COLLECTION:?}
       RAG_MAX_DISTANCE: ${RAG_MAX_DISTANCE:?}
       RAG_DEBUG: "${RAG_DEBUG:-}"
@@ -97,6 +126,8 @@ services:
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:?}
     depends_on:
       postgres:
+        condition: service_healthy
+      pgvector:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -120,8 +151,14 @@ services:
       REDIS_HOST: ${REDIS_HOST:?}
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+      PGVECTOR_HOST: ${PGVECTOR_HOST:?}
+      PGVECTOR_PORT: 5432
+      PGVECTOR_USER: ${PGVECTOR_USER:?}
+      PGVECTOR_PASSWORD: ${PGVECTOR_PASSWORD:?}
     depends_on:
       postgres:
+        condition: service_healthy
+      pgvector:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -154,6 +191,7 @@ services:
 volumes:
   media:
   pgadmin:
+  pgvector:
   redis-db-sync:
 
 networks:

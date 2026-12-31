@@ -26,10 +26,8 @@ dev = [
 ]
 # The optional FAQ assistant, used when CHAT_ENABLED=true.
 chat = [
-    "chromadb==1.5.9",
     "docx2txt==0.10",
     "langchain==1.7.1",
-    "langchain-chroma==1.2.0",
     "langchain-community==0.4.2",
     "langchain-openai==1.8.11",
     "langchain-tavily==0.2.18",

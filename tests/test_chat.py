@@ -5,11 +5,12 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from types import SimpleNamespace
 
+import psycopg
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
 
-pytest.importorskip("langchain_chroma", reason="Install the chat packages to test the chat assistant")
+pytest.importorskip("langchain_openai", reason="Install the chat packages to test the chat assistant")
 
 from langchain_core.documents import Document  # noqa: E402
 from langchain_core.embeddings import DeterministicFakeEmbedding  # noqa: E402
@@ -24,7 +25,7 @@ from app.core.exceptions import TooManyRequestsError, registerExceptionHandlers 
 from app.main import app, registerRouters  # noqa: E402
 from app.post.models import Post  # noqa: E402
 from app.rag import document_reader, policy_index, post_index, vector_store  # noqa: E402
-from tests.conftest import openTestClient  # noqa: E402
+from tests.conftest import TEST_SETTINGS, openTestClient  # noqa: E402
 from tests.fake_okta import FakeOkta  # noqa: E402
 
 
@@ -45,9 +46,28 @@ class EchoAgent:
 
 
 @pytest.fixture
+def emptyVectorDatabase() -> None:
+    """Give a test a new vector database. The fixed name protects the real one."""
+    settings = getSettings()
+    assert settings.pgvector_db == TEST_SETTINGS["PGVECTOR_DB"]
+    server = psycopg.connect(
+        host=settings.pgvector_host,
+        port=settings.pgvector_port,
+        dbname="postgres",
+        user=settings.pgvector_user,
+        password=settings.pgvector_password.get_secret_value(),
+        autocommit=True,
+    )
+    server.execute(f"DROP DATABASE IF EXISTS {settings.pgvector_db} WITH (FORCE)")
+    server.execute(f"CREATE DATABASE {settings.pgvector_db}")
+    server.close()
+    vector_store.createTables()
+
+
+@pytest.fixture
 async def chatClient(
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path_factory: pytest.TempPathFactory,
+    emptyVectorDatabase: None,
     emptyDatabase: None,
     okta: FakeOkta,
 ) -> AsyncIterator[AsyncClient]:
@@ -55,16 +75,13 @@ async def chatClient(
 
     Args:
         monkeypatch: Pytest's patching helper.
-        tmp_path_factory: Pytest's folder helper.
+        emptyVectorDatabase: Creates the vector database.
         emptyDatabase: Empties the tables.
         okta: The fake Okta.
 
     Yields:
         A test client.
     """
-    folder = tmp_path_factory.mktemp("chroma")
-    monkeypatch.setattr(vector_store, "CHROMA_DIR", folder)
-    monkeypatch.setattr(policy_index, "MANIFEST_PATH", folder / "index_manifest.json")
     monkeypatch.setattr(vector_store, "MAX_DISTANCE", 1_000_000)
     testPolicies = document_reader.DATA_ROOT / "collections" / "return_test"
     monkeypatch.setattr(document_reader, "DATA_DIR", testPolicies)
@@ -96,15 +113,11 @@ async def chatClient(
     monkeypatch.setattr(chat_service, "buildAgent", openAgent)
     # The tests count questions in their own Redis database, never in the blog's.
     monkeypatch.setattr(visitor_limit, "openRedis", sign_in.openRedis)
-    policy_index.openVectorStore.cache_clear()
-    post_index.openPostStore.cache_clear()
     application = FastAPI()
     registerExceptionHandlers(application)
     registerRouters(application, isChatEnabled=True)
     async with openTestClient(application) as client:
         yield client
-    policy_index.openVectorStore.cache_clear()
-    post_index.openPostStore.cache_clear()
 
 
 @pytest.fixture
@@ -330,10 +343,10 @@ async def testOnlyChangedPostsAreEmbedded(
 def testOnlyUsedPostsAreNamed() -> None:
     """A post is named only if the answer links to it, not if it was merely found."""
     posts = [
-        chat_service.describePost(Document(page_content="Text", metadata={"title": title, "slug": slug}))
-        for title, slug in (("Green tea", "green-tea"), ("Tea", "green"), ("Green tea", "green-tea"))
+        chat_service.describePost(Document(page_content="Text", metadata={"title": title, "link": link}))
+        for title, link in (("Green tea", "/green-tea"), ("Tea", "/green"), ("Green tea", "/green-tea"))
     ]
-    assert posts[0] == {"title": "Green tea", "url": f"{getSettings().website_url}/posts/green-tea"}
+    assert posts[0] == {"title": "Green tea", "url": "/green-tea"}
     found = ToolMessage("[]", tool_call_id="a", name="searchKnowledge", artifact=posts)
     answer = f"See [Green tea]({posts[0]['url']})."
     assert chat_service.findUsedPosts([found], answer) == [posts[0]]
@@ -341,24 +354,67 @@ def testOnlyUsedPostsAreNamed() -> None:
 
 def testBracketsKeepLinkWhole(monkeypatch: pytest.MonkeyPatch) -> None:
     """The model gets a ready link, also for a title with square brackets."""
-    post = Document(page_content="[Test] Tea\n\nText", metadata={"title": "[Test] Tea", "slug": "tea"})
+    post = Document(page_content="[Test] Tea\n\nText", metadata={"title": "[Test] Tea", "link": "/tea"})
     monkeypatch.setattr(chat_service, "findDocuments", lambda query: [])
     monkeypatch.setattr(chat_service, "findPostExcerpts", lambda query: [post])
     excerpts = json.loads(chat_service.searchKnowledge.invoke({"query": "Tea?"}))
-    assert excerpts[0]["link"] == f"[(Test) Tea]({getSettings().website_url}/posts/tea)"
+    assert excerpts[0]["link"] == "[(Test) Tea](/tea)"
     assert excerpts[0]["text"] == "Text"
 
 
 def testPiecesOfOnePostAreJoined(monkeypatch: pytest.MonkeyPatch) -> None:
     """The model gets each post once, so it can't list one post as two."""
     pieces = [
-        Document(page_content=f"{title}\n\n{text}", metadata={"title": title, "slug": title.lower()})
+        Document(page_content=f"{title}\n\n{text}", metadata={"title": title, "link": f"/{title.lower()}"})
         for title, text in (("Tea", "Green"), ("Coffee", "Black"), ("Tea", "White"))
     ]
     monkeypatch.setattr(chat_service, "findDocuments", lambda query: [])
     monkeypatch.setattr(chat_service, "findPostExcerpts", lambda query: pieces)
     excerpts = json.loads(chat_service.searchKnowledge.invoke({"query": "Drinks?"}))
     assert [excerpt["text"] for excerpt in excerpts] == ["Green\n\n[...]\n\nWhite", "Black"]
+
+
+async def testPoliciesAreEmbeddedOnce(chatClient: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The policies are paid for once, and replaced when something changes."""
+    count = policy_index.updatePolicies()
+    embeddedTexts = []
+    originalCreate = policy_index.createEmbeddings
+
+    def rememberTexts(texts: list[str]) -> list[str]:
+        """Note the texts and embed them.
+
+        Args:
+            texts: The texts.
+
+        Returns:
+            Their embeddings.
+        """
+        embeddedTexts.extend(texts)
+        return originalCreate(texts)
+
+    monkeypatch.setattr(policy_index, "createEmbeddings", rememberTexts)
+    assert policy_index.updatePolicies() == count
+    assert embeddedTexts == []
+    monkeypatch.setattr(getSettings(), "openai_embedding_model", "another-model")
+    assert policy_index.updatePolicies() == count == len(embeddedTexts)
+    with vector_store.openConnection() as connection:
+        saved = connection.execute("SELECT count(*) FROM policy_chunks").fetchone()
+    assert saved["count"] == count
+
+
+async def testPostsAreReadableInSql(
+    chatClient: AsyncClient,
+    adminHeaders: dict[str, str],
+    findPostTitles: Callable[[], Awaitable[list[str]]],
+) -> None:
+    """The title, author and link are next to each embedding."""
+    body = {"title": "Green tea", "content": "Steep it", "author_name": "Sam", "publish": True}
+    await chatClient.post("/api/v1/admin/posts", json=body, headers=adminHeaders)
+    await findPostTitles()
+    with vector_store.openConnection() as connection:
+        row = connection.execute("SELECT title, author, link FROM post_chunks").fetchone()
+    link = f"{getSettings().website_url}/posts/green-tea"
+    assert row == {"title": "Green tea", "author": "Sam", "link": link}
 
 
 async def testFileNamesStayInternal(chatClient: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -381,8 +437,8 @@ async def testFileNamesStayInternal(chatClient: AsyncClient, monkeypatch: pytest
         raise ValueError(f"{path} is broken")
 
     monkeypatch.setattr(policy_index, "loadFile", fail)
-    policy_index.openVectorStore.cache_clear()
-    policy_index.MANIFEST_PATH.unlink()
+    with vector_store.openConnection() as connection:
+        connection.execute("DELETE FROM policy_chunks")
     refusal = await chatClient.post("/api/v1/chat", json={"question": "Returns?"})
     assert refusal.status_code == 503
     assert "test_policy" not in refusal.text

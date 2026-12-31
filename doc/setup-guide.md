@@ -5,7 +5,7 @@
 You need Docker with Docker Compose.
 
 1. Copy `.env.example` to `.env`. If you already have a `.env`, keep it and add the variables it lacks from the tables below.
-2. Fill in `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `PGADMIN_DEFAULT_EMAIL` and `PGADMIN_DEFAULT_PASSWORD`.
+2. Fill in `POSTGRES_PASSWORD`, `PGVECTOR_PASSWORD`, `REDIS_PASSWORD`, `PGADMIN_DEFAULT_EMAIL` and `PGADMIN_DEFAULT_PASSWORD`.
 3. Start the containers:
 
    ```bash
@@ -35,7 +35,7 @@ Docker Compose reads all of them from `.env`. "Required" means that the blog doe
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `APP_NAME` | Required | Name of the project in Docker, and the start of every container name. Docker keeps uploaded images and Redis data under this name, so a new name starts without them. |
+| `APP_NAME` | Required | Name of the project in Docker, and the start of every container name. Docker keeps uploaded images, embeddings and Redis data under this name, so a new name starts without them. |
 | `BLOG_NAME` | Required | Name in the API description |
 | `BASE_URL` | Required | Public address. Okta redirects are built from it, and `https://` limits the sign-in cookie to HTTPS. |
 | `WEBSITE_URL` | Required | Address of the website. The chat assistant links to posts with it. |
@@ -88,7 +88,7 @@ Docker Compose sets these itself. They matter only when you run the app directly
 
 ### Chat assistant
 
-`CHAT_ENABLED`, `BLOG_INSTALL_TARGET`, `OPENAI_API_KEY`, `OPENAI_CHAT_MODEL`, `OPENAI_EMBEDDING_MODEL`, `TAVILY_API_KEY`, `RAG_COLLECTION`, `RAG_MAX_DISTANCE`, `RAG_DEBUG`, `FORWARDED_ALLOW_IPS` and the `VISITOR_` limits are explained in [Chat assistant](chat-assistant.md).
+`CHAT_ENABLED`, `BLOG_INSTALL_TARGET`, `OPENAI_API_KEY`, `OPENAI_CHAT_MODEL`, `OPENAI_EMBEDDING_MODEL`, `TAVILY_API_KEY`, `RAG_COLLECTION`, `RAG_MAX_DISTANCE`, `RAG_DEBUG`, `FORWARDED_ALLOW_IPS`, the `PGVECTOR_` settings and the `VISITOR_` limits are explained in [Chat assistant](chat-assistant.md).
 
 ### No longer used
 

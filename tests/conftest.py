@@ -6,6 +6,7 @@ import tempfile
 WORKER = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
 TEST_SETTINGS = {
     "DB_NAME": f"fastapi_blog_test_{WORKER}",
+    "PGVECTOR_DB": f"blog_vectors_test_{WORKER}",
     "BASE_URL": "http://testserver",
     "MEDIA_ROOT": tempfile.mkdtemp(prefix="blog-media-"),
     "BLOG_NAME": "Test Blog",

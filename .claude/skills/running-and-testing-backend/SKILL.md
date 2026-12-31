@@ -1,6 +1,6 @@
 ---
 name: running-and-testing-backend
-description: Starts, checks and tests genai_blog, the blog's FastAPI backend with PostgreSQL and Redis, in Docker. Use when the user asks to run or restart the backend or its containers, run the backend tests or read its log, or when port 8000 or the API doesn't answer.
+description: Starts, checks and tests genai_blog, the blog's FastAPI backend with PostgreSQL, pgvector and Redis, in Docker. Use when the user asks to run or restart the backend or its containers, run the backend tests or read its log, or when port 8000 or the API doesn't answer.
 ---
 
 # Run and test the backend

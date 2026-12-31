@@ -2,32 +2,25 @@
 
 import asyncio
 import logging
-from functools import lru_cache
 
 from fastapi.concurrency import run_in_threadpool
-from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import getSettings
 from app.post.models import Post
 from app.post.repository import PostRepository
-from app.rag.vector_store import openStore, searchStore, splitDocuments
+from app.rag.vector_store import (
+    createEmbeddings,
+    createTables,
+    openConnection,
+    searchTable,
+    splitDocuments,
+)
 
-POST_COLLECTION = "blog_posts"
 # Only one request at a time compares the index with the database.
 updateLock = asyncio.Lock()
 logger = logging.getLogger(__name__)
-
-
-@lru_cache(maxsize=1)
-def openPostStore() -> Chroma:
-    """Open the index of the posts. It is separate from the index of the documents.
-
-    Returns:
-        The searchable store.
-    """
-    return openStore(POST_COLLECTION)
 
 
 def describeVersion(post: Post) -> str:
@@ -37,9 +30,10 @@ def describeVersion(post: Post) -> str:
         post: The post, or a row with its updated_at.
 
     Returns:
-        The time of the last change and the embedding model.
+        The time of the last change, the embedding model and the website, which is in the link.
     """
-    return f"{post.updated_at.isoformat()} {getSettings().openai_embedding_model}"
+    settings = getSettings()
+    return f"{post.updated_at.isoformat()} {settings.openai_embedding_model} {settings.website_url}"
 
 
 def removeOutdatedPosts(currentVersions: dict[int, str]) -> set[int]:
@@ -51,17 +45,14 @@ def removeOutdatedPosts(currentVersions: dict[int, str]) -> set[int]:
     Returns:
         The IDs of the posts that are still in the index.
     """
-    store = openPostStore()
-    savedChunks = store.get(include=["metadatas"])
-    outdatedChunkIds = []
     indexedPostIds = set()
-    for chunkId, metadata in zip(savedChunks["ids"], savedChunks["metadatas"], strict=True):
-        if currentVersions.get(metadata["post_id"]) == metadata["version"]:
-            indexedPostIds.add(metadata["post_id"])
-        else:
-            outdatedChunkIds.append(chunkId)
-    if outdatedChunkIds:
-        store.delete(ids=outdatedChunkIds)
+    with openConnection() as connection:
+        savedPosts = connection.execute("SELECT DISTINCT post_id, version FROM post_chunks").fetchall()
+        for post in savedPosts:
+            if currentVersions.get(post["post_id"]) == post["version"]:
+                indexedPostIds.add(post["post_id"])
+            else:
+                connection.execute("DELETE FROM post_chunks WHERE post_id = %s", [post["post_id"]])
     return indexedPostIds
 
 
@@ -71,18 +62,30 @@ def addPost(post: Post) -> None:
     Args:
         post: The published post.
     """
-    metadata = {
-        "post_id": post.id,
-        "version": describeVersion(post),
-        "title": post.title,
-        "slug": post.slug,
-    }
-    chunks = splitDocuments([Document(page_content=post.content, metadata=metadata)])
-    for chunk in chunks:
-        # A piece from the middle of a post is easier to find when it names the subject.
-        chunk.page_content = f"{post.title}\n\n{chunk.page_content}"
-    chunkIds = [f"{post.id}-{position}" for position in range(len(chunks))]
-    openPostStore().add_documents(chunks, ids=chunkIds)
+    link = f"{getSettings().website_url}/posts/{post.slug}"
+    chunks = splitDocuments([Document(page_content=post.content)])
+    # A piece from the middle of a post is easier to find when it names the subject.
+    texts = [f"{post.title}\n\n{chunk.page_content}" for chunk in chunks]
+    embeddings = createEmbeddings(texts)
+    with openConnection() as connection:
+        for number, text in enumerate(texts):
+            connection.execute(
+                """
+                INSERT INTO post_chunks
+                    (post_id, chunk_number, title, author, link, content, version, embedding)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                [
+                    post.id,
+                    number,
+                    post.title,
+                    post.author_name,
+                    link,
+                    text,
+                    describeVersion(post),
+                    embeddings[number],
+                ],
+            )
 
 
 def findPostExcerpts(query: str) -> list[Document]:
@@ -94,7 +97,7 @@ def findPostExcerpts(query: str) -> list[Document]:
     Returns:
         Up to four pieces within the allowed distance.
     """
-    return searchStore(openPostStore(), query)
+    return searchTable("post_chunks", query)
 
 
 class PostIndexService:
@@ -118,6 +121,7 @@ class PostIndexService:
             currentVersions = {}
             for row in await self.postRepository.getPublishedVersions():
                 currentVersions[row.id] = describeVersion(row)
+            await run_in_threadpool(createTables)
             indexedPostIds = await run_in_threadpool(removeOutdatedPosts, currentVersions)
             missingPostIds = currentVersions.keys() - indexedPostIds
             if not missingPostIds:

@@ -30,7 +30,7 @@ Every subject has its own folder in `app/`: `account`, `auth`, `chat`, `comment`
 | `repository.py` | Database queries |
 | `models.py` | Database tables |
 
-`schemas.py` holds the JSON formats. `core/` holds what all subjects share: settings, database and errors. `main.py` connects the routers and protects everything below `/admin`. `rag/` reads and searches the policies and posts, and `chat/` uses it for its conversations.
+`schemas.py` holds the JSON formats. `core/` holds what all subjects share: settings, database and errors. `main.py` connects the routers and protects everything below `/admin`. `rag/` reads and searches the policies and posts in the vector database, and `chat/` uses it for its conversations.
 
 ## Add a setting
 

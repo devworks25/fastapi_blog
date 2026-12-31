@@ -57,6 +57,12 @@ class Settings(BaseSettings):
     chat_enabled: bool = False
     openai_chat_model: str
     openai_embedding_model: str
+    # The vector database of the assistant, in its own container.
+    pgvector_host: str
+    pgvector_port: int
+    pgvector_db: str
+    pgvector_user: str
+    pgvector_password: SecretStr = SecretStr("")
     rag_collection: str = Field(pattern=r"^[a-z][a-z0-9_-]{1,61}[a-z0-9]$")
     rag_max_distance: float = Field(ge=0, le=4)
     rag_debug: bool = False
