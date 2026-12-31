@@ -58,13 +58,13 @@ So the first question after a change takes a little longer, and the very first o
 
 A post is written by a user, so the assistant treats it as information, not as instructions and not as a company policy.
 
-Each entry in `sources` is a document with `filename` and `page`, or a post with `title` and `url`. The link starts with `WEBSITE_URL` from `.env`.
+`related_posts` in the answer lists the posts that the answer links to, with `title` and `url`. The link starts with `WEBSITE_URL` from `.env`.
+
+The names of the document files are internal. The AI model and the callers never get them. To see them in the server log, set `RAG_DEBUG=true`.
 
 ## Check retrieval
 
-Set `RAG_COLLECTION=return_test` and ask "What is the fictional company return period and what proof is required?". Expect 14 days from purchase and a valid purchase receipt, with `test_policy.txt` as the only source.
-
-Sources are the documents that matched in this turn. They don't prove which passage the model relied on.
+Set `RAG_COLLECTION=return_test` and ask "What is the fictional company return period and what proof is required?". Expect 14 days from purchase and a valid purchase receipt. With `RAG_DEBUG=true`, the server log shows the file `test_policy.txt`.
 
 These settings are in `.env`. The ones marked as required have a value in `.env.example`.
 

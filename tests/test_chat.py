@@ -1,6 +1,8 @@
 """The optional chat assistant, with stand-ins for OpenAI and Tavily."""
 
+import json
 from collections.abc import AsyncIterator, Awaitable, Callable
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -11,7 +13,7 @@ pytest.importorskip("langchain_chroma", reason="Install the chat packages to tes
 
 from langchain_core.documents import Document  # noqa: E402
 from langchain_core.embeddings import DeterministicFakeEmbedding  # noqa: E402
-from langchain_core.messages import AIMessage  # noqa: E402
+from langchain_core.messages import AIMessage, ToolMessage  # noqa: E402
 
 from app.api.v1 import admin, chat, my_posts  # noqa: E402
 from app.auth import sign_in  # noqa: E402
@@ -127,11 +129,12 @@ def findPostTitles(
         """Ask a question. Every indexed text matches, because the test allows any distance.
 
         Returns:
-            The sorted titles of the posts among the sources.
+            The sorted titles of the posts that the assistant finds.
         """
         response = await chatClient.post("/api/v1/chat", json={"question": "Tea?"}, headers=userHeaders)
         assert response.status_code == 200, response.text
-        return sorted(source["title"] for source in response.json()["sources"] if source["title"])
+        excerpts = post_index_service.findPostExcerpts("Tea?")
+        return sorted(excerpt.metadata["title"] for excerpt in excerpts)
 
     return askForTitles
 
@@ -145,7 +148,7 @@ async def testVisitorsCanAsk(chatClient: AsyncClient, adminHeaders: dict[str, st
     """Asking needs no token, but a wrong one is still reported."""
     answer = await chatClient.post("/api/v1/chat", json={"question": "Returns?"})
     assert answer.status_code == 200
-    assert answer.json()["sources"][0]["filename"] == "test_policy.txt"
+    assert answer.json()["answer"] == "Read 3 messages"
     assert (
         await chatClient.post("/api/v1/chat", json={"question": "Hi"}, headers=adminHeaders)
     ).status_code == 401
@@ -219,7 +222,7 @@ async def testConversationsArePrivate(
     """Follow-ups see earlier messages, but another person with the same ID doesn't."""
     first = (await chatClient.post("/api/v1/chat", json={"question": "Returns?"}, headers=userHeaders)).json()
     assert first["answer"] == "Read 3 messages"
-    assert first["sources"] == [{"filename": "test_policy.txt", "page": None, "title": None, "url": None}]
+    assert first["related_posts"] == []
     followUp = {"question": "And receipts?", "session_id": first["session_id"]}
     assert (await chatClient.post("/api/v1/chat", json=followUp, headers=userHeaders)).json()[
         "answer"
@@ -243,8 +246,8 @@ async def testConversationsArePrivate(
 def testSamplePdfsAreReadable(monkeypatch: pytest.MonkeyPatch) -> None:
     """The default collection's PDF files can be split into pieces."""
     monkeypatch.setattr(faq_service, "DATA_DIR", faq_service.DATA_ROOT)
-    sources = {chat_service.describeSource(chunk)["filename"] for chunk in faq_service.loadChunks()}
-    assert sources == {"faq.pdf", "payment_policy.pdf", "shipping_policy.pdf"}
+    names = {Path(chunk.metadata["source"]).name for chunk in faq_service.loadChunks()}
+    assert names == {"faq.pdf", "payment_policy.pdf", "shipping_policy.pdf"}
 
 
 def testAnswerIsRequired() -> None:
@@ -328,9 +331,50 @@ async def testOnlyChangedPostsAreEmbedded(
     assert sorted(embeddedTitles) == ["Broken", "Broken", "Fine"]
 
 
-def testPostSourceHasLink() -> None:
-    """A post is named by its title and its address on the website."""
-    post = Document(page_content="Text", metadata={"title": "Green tea", "slug": "green-tea"})
-    source = chat_service.describeSource(post)
-    assert (source["filename"], source["title"]) == (None, "Green tea")
-    assert source["url"] == f"{getSettings().website_url}/posts/green-tea"
+def testOnlyUsedPostsAreNamed() -> None:
+    """A post is named only if the answer links to it, not if it was merely found."""
+    posts = [
+        chat_service.describePost(Document(page_content="Text", metadata={"title": title, "slug": slug}))
+        for title, slug in (("Green tea", "green-tea"), ("Tea", "green"), ("Green tea", "green-tea"))
+    ]
+    assert posts[0] == {"title": "Green tea", "url": f"{getSettings().website_url}/posts/green-tea"}
+    found = ToolMessage("[]", tool_call_id="a", name="searchKnowledge", artifact=posts)
+    answer = f"See [Green tea]({posts[0]['url']})."
+    assert chat_service.findUsedPosts([found], answer) == [posts[0]]
+
+
+def testBracketsKeepLinkWhole(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The model gets a ready link, also for a title with square brackets."""
+    post = Document(page_content="[Test] Tea\n\nText", metadata={"title": "[Test] Tea", "slug": "tea"})
+    monkeypatch.setattr(chat_service, "findDocuments", lambda query: [])
+    monkeypatch.setattr(chat_service, "findPostExcerpts", lambda query: [post])
+    excerpts = json.loads(chat_service.searchKnowledge.invoke({"query": "Tea?"}))
+    assert excerpts[0]["link"] == f"[(Test) Tea]({getSettings().website_url}/posts/tea)"
+    assert excerpts[0]["text"] == "Text"
+
+
+async def testFileNamesStayInternal(chatClient: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Neither the AI model nor a caller ever gets the name of a document's file."""
+    excerpts = chat_service.searchKnowledge.invoke({"query": "Returns?"})
+    assert json.loads(excerpts)[0]["kind"] == "document"
+    assert "test_policy" not in excerpts
+    answer = await chatClient.post("/api/v1/chat", json={"question": "Returns?"})
+    assert "test_policy" not in answer.text
+
+    def fail(path: Path) -> None:
+        """Act like a broken file.
+
+        Args:
+            path: The file.
+
+        Raises:
+            ValueError: Always.
+        """
+        raise ValueError(f"{path} is broken")
+
+    monkeypatch.setattr(faq_service, "loadFile", fail)
+    faq_service.openVectorStore.cache_clear()
+    faq_service.MANIFEST_PATH.unlink()
+    refusal = await chatClient.post("/api/v1/chat", json={"question": "Returns?"})
+    assert refusal.status_code == 503
+    assert "test_policy" not in refusal.text

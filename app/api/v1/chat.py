@@ -47,7 +47,7 @@ async def askAssistant(
         chatService: Does the work.
 
     Returns:
-        The answer with its sources and the session ID for follow-ups.
+        The answer with its related posts and the session ID for follow-ups.
 
     Raises:
         NotAuthenticatedError: If the caller sends a token that isn't valid here.
@@ -66,7 +66,9 @@ async def askAssistant(
         # LangChain isn't async, so it runs beside the other requests and doesn't stop them.
         return await run_in_threadpool(chatService.answerQuestion, chatRequest.question, sessionId)
     except NoFaqDataError as error:
-        raise ServiceUnavailableError(str(error)) from error
+        # The message can contain a file name, so it goes only into the log.
+        logger.exception("The chat assistant can't read its documents")
+        raise ServiceUnavailableError("The chat assistant is unavailable right now.") from error
     except AppException:
         raise
     except Exception as error:
