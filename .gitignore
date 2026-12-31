@@ -234,3 +234,6 @@ app/data/collections/*/.rag_manifests/
 doc/postman/
 *.postman_collection.json
 *.postman_environment.json
+
+# Personal settings of Claude Code. The skills in .claude/skills are shared.
+.claude/settings.local.json
