@@ -1,0 +1,26 @@
+sequenceDiagram
+    autonumber
+    actor person as New user
+    participant react as React app with Okta's form
+    participant app as FastAPI app
+    participant okta as Okta
+    person->>react: Open /signup
+    react->>app: POST /auth/user/signup
+    app->>app: Remember state, nonce and code verifier
+    app-->>react: State, nonce and code challenge, and a cookie
+    react->>okta: Start the sign-up with these values
+    okta-->>react: The fields of the form
+    person->>react: Fill in the form
+    react->>okta: Send the details
+    alt Okta doesn't accept a value
+        okta-->>react: Explain what to change
+    else Accepted
+        okta->>person: Email to confirm the address
+        person->>okta: Confirm the address
+        okta->>okta: Add the person to the blog users group
+        okta-->>react: Interaction code
+        react->>app: GET /auth/user/callback with the code and state
+        app->>okta: Exchange the code with code verifier and client secret
+        okta-->>app: Tokens
+        app-->>react: Access token for the user endpoints
+    end

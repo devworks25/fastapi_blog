@@ -1,0 +1,20 @@
+{
+    "theme": "base",
+    "htmlLabels": false,
+    "flowchart": {
+        "htmlLabels": false,
+        "curve": "basis"
+    },
+    "class": {
+        "htmlLabels": false
+    },
+    "themeVariables": {
+        "primaryColor": "#e8f1ee",
+        "primaryBorderColor": "#2f6f5e",
+        "primaryTextColor": "#14211c",
+        "lineColor": "#4a5a54",
+        "secondaryColor": "#f3f5f4",
+        "tertiaryColor": "#f7f9f8",
+        "fontFamily": "Helvetica, Arial, sans-serif"
+    }
+}

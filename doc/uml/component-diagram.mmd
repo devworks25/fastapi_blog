@@ -1,0 +1,36 @@
+flowchart TB
+    apiClient["«component»<br/>API client,<br/>such as the website"]
+    subgraph application["FastAPI application"]
+        main["«component»<br/>app.main<br/>Connects all routers"]
+        auth["«component»<br/>app.auth<br/>Okta logins and<br/>token checks"]
+        account["«component»<br/>app.account<br/>People who signed in"]
+        comment["«component»<br/>app.comment<br/>Comments"]
+        post["«component»<br/>app.post<br/>Posts and tags"]
+        image["«component»<br/>app.image<br/>Cover images"]
+        chat["«component»<br/>app.chat<br/>Chat assistant,<br/>optional"]
+        rag["«component»<br/>app.rag<br/>Index and search"]
+    end
+    okta["«external»<br/>Okta"]
+    openai["«external»<br/>OpenAI and Tavily"]
+    postgres[("PostgreSQL")]
+    redis[("Redis")]
+    media[("Image folder")]
+    apiClient -->|"JSON and access token"| main
+    main --> comment
+    main --> post
+    main --> image
+    main --> auth
+    main -.->|"when enabled"| chat
+    comment --> post
+    chat --> rag
+    rag --> post
+    auth --> account
+    auth -->|"sign-in, signing keys"| okta
+    auth -->|"started sign-ins"| redis
+    account --> postgres
+    comment --> postgres
+    post --> postgres
+    image --> media
+    chat -->|"conversations"| redis
+    chat --> openai
+    rag -->|"embeddings"| openai

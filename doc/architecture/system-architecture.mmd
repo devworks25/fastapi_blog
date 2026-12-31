@@ -1,0 +1,42 @@
+flowchart LR
+    reader(["Reader"])
+    user(["Blog user"])
+    admin(["Administrator"])
+    subgraph host["Docker Compose"]
+        subgraph app["FastAPI container"]
+            publicApi["Public endpoints<br/>/api/v1"]
+            userApi["Blog user endpoints<br/>/api/v1"]
+            adminApi["Admin endpoints<br/>/api/v1/admin"]
+            userLogin["User sign-in<br/>/auth/user"]
+            adminLogin["Admin sign-in<br/>/auth/admin"]
+            userCheck{{"User token check"}}
+            adminCheck{{"Admin scope and<br/>group check"}}
+            rules["Blog rules and<br/>data access"]
+        end
+        postgres[("PostgreSQL<br/>posts, accounts, comments")]
+        redis[("Redis<br/>started sign-ins")]
+        media[("Media volume<br/>cover images")]
+        pgadmin["pgAdmin"]
+    end
+    subgraph okta["One Okta account"]
+        oktaApp["GEN AI Blog application<br/>and Blog authorization server"]
+    end
+    reader --> publicApi
+    user --> userLogin
+    user -->|"user token"| userApi
+    admin --> adminLogin
+    admin -->|"admin token"| adminApi
+    userApi --> userCheck
+    adminApi --> adminCheck
+    publicApi --> rules
+    userCheck --> rules
+    adminCheck --> rules
+    userLogin --> oktaApp
+    adminLogin --> oktaApp
+    userLogin --> redis
+    adminLogin --> redis
+    userCheck -.->|"signing keys"| oktaApp
+    adminCheck -.->|"signing keys"| oktaApp
+    rules --> postgres
+    rules --> media
+    pgadmin --> postgres

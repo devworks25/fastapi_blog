@@ -1,0 +1,12 @@
+flowchart TD
+    start(["Someone sends a comment"]) --> token{"Valid blog user token?"}
+    token -->|"No"| unauthorized["401"]
+    token -->|"Yes"| post{"Is the post published?"}
+    post -->|"No"| missing["404"]
+    post -->|"Yes"| check{"1 to 2,000 characters?"}
+    check -->|"No"| invalid["422"]
+    check -->|"Yes"| visible["Comment is visible"]
+    visible -->|"Its author deletes it"| deleted(["Deleted permanently"])
+    visible -->|"An admin hides it"| hidden["Hidden from readers"]
+    hidden -->|"An admin shows it again"| visible
+    hidden -->|"Its author deletes it"| deleted

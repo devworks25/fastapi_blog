@@ -1,0 +1,84 @@
+classDiagram
+    direction TB
+    class dependencies {
+        <<module>>
+        +requireUser() Account
+        +requireAdmin() Account
+        +getUserSignInService() SignInService
+        +getAgentSignInService() SignInService
+        +getAdminSignInService() SignInService
+    }
+    class SignInService {
+        +OktaLogin oktaLogin
+        +startSignIn() RedirectResponse
+        +finishSignIn(request, code, state, oktaError) JSONResponse
+    }
+    class token_check {
+        <<module>>
+        +verifyAccessToken(oktaLogin, accessToken) VerifiedPerson
+        +verifyIdToken(oktaLogin, idToken, expectedNonce) str
+    }
+    class OktaClient {
+        +OktaLogin oktaLogin
+        +buildSignInUrl(state, nonce, codeVerifier) str
+        +exchangeCodeForTokens(code, codeVerifier) OktaTokens
+        +fetchProfile(accessToken, oktaUserId) OktaProfile
+        +downloadSigningKeys() dict
+    }
+    class OktaLogin {
+        <<dataclass>>
+        +AccountRole role
+        +str issuer
+        +str audience
+        +str clientId
+        +str clientSecret
+        +str callbackUrl
+        +str scopes
+        +str requiredGroup
+        +bool requiresFreshSignIn
+        +canCheckTokens() bool
+        +canStartSignIn() bool
+        +listRoleScopes() set
+        +buildEndpointUrl(endpointName) str
+    }
+    class SigningKeyCache {
+        +dict keysByIssuer
+        +dict downloadTimes
+        +findKey(oktaLogin, keyId) PyJWK
+        +needsDownload(issuer, keyId) bool
+    }
+    class VerifiedPerson {
+        <<dataclass>>
+        +AccountRole role
+        +str issuer
+        +str oktaUserId
+        +str username
+        +int tokenExpiresAt
+    }
+    class LoginAttempt {
+        <<dataclass>>
+        +str state
+        +str nonce
+        +str codeVerifier
+    }
+    class OktaTokens {
+        <<dataclass>>
+        +str accessToken
+        +str idToken
+    }
+    class OktaProfile {
+        <<dataclass>>
+        +str name
+        +str email
+    }
+    dependencies ..> token_check : checks with
+    dependencies ..> SignInService : creates
+    SignInService ..> token_check : checks with
+    SignInService ..> OktaClient : calls
+    SignInService ..> LoginAttempt : saves and takes
+    token_check ..> SigningKeyCache : gets keys from
+    token_check ..> VerifiedPerson : returns
+    token_check ..> OktaLogin : compares with
+    SigningKeyCache ..> OktaClient : downloads with
+    OktaClient ..> OktaTokens : returns
+    OktaClient ..> OktaProfile : returns

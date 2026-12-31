@@ -219,8 +219,21 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
- data-sync/
+data-sync/
 app/data/chroma_db/
 app/data/.rag_manifests/
 app/data/collections/*/chroma_db/
 app/data/collections/*/.rag_manifests/
+
+# Uploaded images
+/media/
+
+.DS_Store
+
+# Postman files stay on this computer
+doc/postman/
+*.postman_collection.json
+*.postman_environment.json
+
+# Personal settings of Claude Code. The skills in .claude/skills are shared.
+.claude/settings.local.json

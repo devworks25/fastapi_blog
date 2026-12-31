@@ -1,0 +1,56 @@
+classDiagram
+    direction LR
+    class Account {
+        +int id
+        +str issuer
+        +str okta_user_id
+        +AccountRole role
+        +str email
+        +str display_name
+        +datetime created_at
+        +datetime last_seen_at
+    }
+    class Post {
+        +int id
+        +str title
+        +str slug
+        +str summary
+        +str content
+        +str cover_image
+        +PostStatus status
+        +str author_name
+        +int author_account_id
+        +datetime published_at
+        +datetime created_at
+        +datetime updated_at
+    }
+    class Tag {
+        +int id
+        +str name
+        +str slug
+    }
+    class Comment {
+        +int id
+        +int post_id
+        +int account_id
+        +str body
+        +bool is_hidden
+        +datetime created_at
+    }
+    class AccountRole {
+        <<enumeration>>
+        user
+        agent
+        admin
+    }
+    class PostStatus {
+        <<enumeration>>
+        draft
+        published
+    }
+    Account "0..1" --> "0..*" Post : writes as admin
+    Account "1" --> "0..*" Comment : writes as user
+    Post "1" *-- "0..*" Comment : contains
+    Post "0..*" -- "0..*" Tag : is tagged with
+    Account ..> AccountRole
+    Post ..> PostStatus

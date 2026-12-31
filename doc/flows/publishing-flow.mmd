@@ -1,0 +1,12 @@
+flowchart TD
+    start(["Admin sends a new post"]) --> create{"Input valid and<br/>address free?"}
+    create -->|"No"| problem["409 or 422 with the reason"]
+    create -->|"Yes, publish is false"| draft["Status: draft<br/>Visible to admins only"]
+    create -->|"Yes, publish is true"| published["Status: published<br/>First publish date is set once"]
+    draft -->|"PUT: edit"| draft
+    draft -->|"POST: publish"| published
+    published -->|"PUT: edit"| published
+    published -->|"POST: unpublish"| draft
+    draft -->|"DELETE"| deleted(["Deleted permanently"])
+    published -->|"DELETE"| deleted
+    published --> readers(["Readers see it in lists and search"])

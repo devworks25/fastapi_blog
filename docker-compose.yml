@@ -1,0 +1,161 @@
+# Every value comes from .env. ${NAME:?} is required: Docker Compose stops if it is missing.
+name: ${APP_NAME:?}
+
+services:
+  postgres:
+    image: ${POSTGRES_VERSION:?}
+    container_name: ${APP_NAME:?}-postgres
+    hostname: ${POSTGRES_HOST:?}
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?}
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    ports:
+      - "${PUBLISH_HOST:?}:${DB_PORT:?}:5432"
+    volumes:
+      - ./data-sync/postgres-db-sync:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:?} -d ${POSTGRES_DB:?}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      data-network:
+        aliases:
+          - ${POSTGRES_HOST:?}
+
+  pgadmin:
+    image: ${PGADMIN_VERSION:?}
+    container_name: ${APP_NAME:?}-pgadmin
+    hostname: ${PGADMIN_HOST:?}
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:?}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:?}
+    depends_on:
+      - postgres
+    ports:
+      - "${PUBLISH_HOST:?}:${PGADMIN_PORT:?}:80"
+    volumes:
+      - pgadmin:/var/lib/pgadmin
+    restart: unless-stopped
+    networks:
+      data-network:
+        aliases:
+          - ${PGADMIN_HOST:?}
+
+  fastapi:
+    build:
+      context: .
+      target: blog
+      args:
+        INSTALL_TARGET: ${BLOG_INSTALL_TARGET:?}
+    container_name: ${APP_NAME:?}-fastapi
+    ports:
+      - "${PUBLISH_HOST:?}:${API_PORT:?}:${API_PORT:?}"
+    volumes:
+      - ./app:/app/app
+      - ./migrations:/app/migrations
+      - media:/app/media
+    command: >
+      uvicorn app.main:app --reload --reload-dir app --no-access-log
+    environment:
+      UVICORN_HOST: ${LISTEN_HOST:?}
+      UVICORN_PORT: ${API_PORT:?}
+      DB_HOST: ${POSTGRES_HOST:?}
+      DB_NAME: ${POSTGRES_DB:?}
+      DB_USER: ${POSTGRES_USER:?}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?}
+      # Inside Docker, the images of PostgreSQL and Redis always use these ports.
+      DB_PORT: 5432
+      DB_POOL_SIZE: ${DB_POOL_SIZE:?}
+      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:?}
+      REDIS_HOST: ${REDIS_HOST:?}
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+      BASE_URL: ${BASE_URL:?}
+      WEBSITE_URL: ${WEBSITE_URL:?}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      BLOG_NAME: ${BLOG_NAME:?}
+      OKTA_ISSUER: ${OKTA_ISSUER:-}
+      OKTA_AUDIENCE: ${OKTA_AUDIENCE:?}
+      OKTA_CLIENT_ID: ${OKTA_CLIENT_ID:-}
+      OKTA_CLIENT_SECRET: ${OKTA_CLIENT_SECRET:-}
+      OKTA_ADMIN_GROUP: ${OKTA_ADMIN_GROUP:?}
+      OKTA_AGENT_GROUP: ${OKTA_AGENT_GROUP:?}
+      CHAT_ENABLED: ${CHAT_ENABLED:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_CHAT_MODEL: ${OPENAI_CHAT_MODEL:?}
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:?}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      RAG_COLLECTION: ${RAG_COLLECTION:?}
+      RAG_MAX_DISTANCE: ${RAG_MAX_DISTANCE:?}
+      RAG_DEBUG: "${RAG_DEBUG:-}"
+      VISITOR_QUESTIONS_PER_HOUR: ${VISITOR_QUESTIONS_PER_HOUR:?}
+      VISITOR_QUESTIONS_PER_DAY: ${VISITOR_QUESTIONS_PER_DAY:?}
+      VISITOR_QUESTION_LENGTH: ${VISITOR_QUESTION_LENGTH:?}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:?}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - data-network
+
+  # Runs only when asked: docker compose run --rm --build tests
+  tests:
+    profiles: ["tests"]
+    build:
+      context: .
+      target: tests
+    # The sample values. The tests replace what must not touch the real blog.
+    env_file: .env.example
+    environment:
+      DB_HOST: ${POSTGRES_HOST:?}
+      DB_PORT: 5432
+      DB_USER: ${POSTGRES_USER:?}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?}
+      REDIS_HOST: ${REDIS_HOST:?}
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - data-network
+
+  redis:
+    image: ${REDIS_VERSION:?}
+    container_name: ${APP_NAME:?}-redis
+    hostname: ${REDIS_HOST:?}
+    command: >
+      redis-server
+      --appendonly yes
+      --requirepass ${REDIS_PASSWORD:?}
+    ports:
+      - "${PUBLISH_HOST:?}:${REDIS_PORT:?}:6379"
+    volumes:
+      - redis-db-sync:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      data-network:
+        aliases:
+          - ${REDIS_HOST:?}
+
+volumes:
+  media:
+  pgadmin:
+  redis-db-sync:
+
+networks:
+  data-network:
+    driver: bridge
